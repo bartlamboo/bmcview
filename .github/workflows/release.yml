@@ -208,8 +208,30 @@ jobs:
         run: |
           app="dist/bundle/bmcview.app"
           key="$RUNNER_TEMP/notary.p8"
-          (umask 077 && printf '%s\n' "$MACOS_NOTARY_KEY" > "$key")
           trap 'rm -f "$key"' EXIT
+          # The key as Apple's tool wants it, whatever became of its line
+          # ends on the way into the secret (or when the secret holds the
+          # file in base64). Only its shape is ever printed.
+          begin='-----BEGIN PRIVATE KEY-----'
+          end='-----END PRIVATE KEY-----'
+          body=$(printf '%s' "$MACOS_NOTARY_KEY" | tr -d '\r')
+          if [[ "$body" != *"$begin"* ]]; then
+            decoded=$(printf '%s' "$body" | tr -d ' \n\t' | base64 --decode 2>/dev/null) || decoded=
+            if [[ "$decoded" == *"$begin"* ]]; then
+              body="$decoded"
+            fi
+          fi
+          body="${body//$begin/}"
+          body="${body//$end/}"
+          body=$(printf '%s' "$body" | tr -d ' \n\t\r')
+          (umask 077 && { echo "$begin"; printf '%s\n' "$body" | fold -w 64; echo "$end"; } > "$key")
+          if ! openssl pkey -in "$key" -noout 2>/dev/null; then
+            lines=$(printf '%s\n' "$MACOS_NOTARY_KEY" | wc -l | tr -d ' ')
+            marker=no
+            [[ "$MACOS_NOTARY_KEY" == *"$begin"* ]] && marker=yes
+            echo "::error::the secret MACOS_NOTARY_KEY is not a private key: ${#MACOS_NOTARY_KEY} characters in $lines lines, BEGIN line: $marker (an AuthKey_<id>.p8 is about 257 characters in 6 lines, with a BEGIN line)"
+            exit 1
+          fi
           notarise() {
             local out id
             out=$(xcrun notarytool submit "$1" --key "$key" \
