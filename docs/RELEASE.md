@@ -70,6 +70,6 @@ sha256sum --check --ignore-missing SHA256SUMS
   when the binary asks for a newer symbol, and its verify job runs
   `release/el-check.sh` in a Rocky 8 and a Rocky 9 container: the binary
   starts and its window opens on a virtual display. By hand:
-  `docker run --rm -v <dir with bmcview>:/b:ro -v $PWD/release/el-check.sh:/el-check.sh:ro rockylinux:8 bash /el-check.sh`.
+  `docker run --rm -v <dir with bmcview>:/b:ro -v $PWD/release/el-check.sh:/el-check.sh:ro quay.io/rockylinux/rockylinux:8 bash /el-check.sh`.
   It is one archive for both, not an RPM. It needs Vulkan or OpenGL drivers (`--software` uses a software
   renderer when one is installed).

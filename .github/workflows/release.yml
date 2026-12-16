@@ -36,7 +36,9 @@ jobs:
           # C library or a newer one. The verify job starts it on both.
           - name: linux-x86_64
             os: ubuntu-latest
-            container: rockylinux:8
+            # From quay.io, where Rocky publishes the same images: Docker Hub
+            # turns the runners away with "429 Too Many Requests".
+            container: quay.io/rockylinux/rockylinux:8
             target: x86_64-unknown-linux-gnu
           - name: macos-arm64
             os: macos-latest
@@ -266,7 +268,7 @@ jobs:
           for release in 8 9; do
             docker run --rm -v "$PWD/unpacked:/b:ro" \
               -v "$PWD/release/el-check.sh:/el-check.sh:ro" \
-              "rockylinux:$release" bash /el-check.sh
+              "quay.io/rockylinux/rockylinux:$release" bash /el-check.sh
           done
       # A network namespace with nothing in it but loopback (the tests talk
       # to their own fakes on 127.0.0.1). The released binary must start,
