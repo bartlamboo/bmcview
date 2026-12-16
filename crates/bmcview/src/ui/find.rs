@@ -1,8 +1,10 @@
 //! Finding entries in a long list: the filters above the list, saved
 //! filters, and the "go to" box (Ctrl+K).
 
-use bmcview_core::config::SavedFilter;
-use bmcview_core::inventory::Query;
+use std::collections::BTreeSet;
+
+use bmcview_core::config::{Bmc, SavedFilter};
+use bmcview_core::inventory::{Query, compare_versions, firmware_below};
 use eframe::egui::{self, Key, Modifiers, RichText};
 
 use super::{MainUi, Section};
@@ -13,8 +15,8 @@ const OFFERED: usize = 12;
 
 #[derive(Default)]
 pub(super) struct Find {
-    /// Tags, separated by commas or blanks; an entry must carry all.
-    pub tags: String,
+    /// The tags picked in the list of tags; an entry must carry all.
+    pub tags: Vec<String>,
     pub site: String,
     pub rack: String,
     /// "BMC firmware below this version".
@@ -39,19 +41,12 @@ fn some(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-fn tags_of(text: &str) -> Vec<String> {
-    text.split(|c: char| c == ',' || c == ';' || c.is_whitespace())
-        .filter(|t| !t.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
 impl Find {
     /// What to look for, with the text of the search field.
     pub fn query(&self, text: &str) -> Query {
         Query {
             text: text.trim().to_owned(),
-            tags: tags_of(&self.tags),
+            tags: self.tags.clone(),
             site: some(&self.site),
             rack: some(&self.rack),
             firmware_below: some(&self.firmware),
@@ -59,7 +54,7 @@ impl Find {
     }
 
     fn is_set(&self) -> bool {
-        !(self.tags.trim().is_empty()
+        !(self.tags.is_empty()
             && self.site.trim().is_empty()
             && self.rack.trim().is_empty()
             && self.firmware.trim().is_empty())
@@ -81,10 +76,137 @@ fn small_field(ui: &mut egui::Ui, label: &str, text: &mut String, width: f32) {
 }
 
 impl MainUi {
+    /// The entries a query leaves, of the section and the type shown: the
+    /// ones a filter list draws its choices from.
+    fn left_by(&self, query: &Query) -> Vec<&Bmc> {
+        let inv = &self.inv;
+        let bmcs = inv.merged.bmcs();
+        let found = inv.index.search(query);
+        found
+            .matches
+            .iter()
+            .chain(&found.unknown)
+            .filter_map(|id| inv.by_id.get(id).and_then(|i| bmcs.get(*i)))
+            .filter(|b| {
+                (self.section != Section::Favourites || b.favourite)
+                    && (self.type_filter.is_empty() || b.driver == self.type_filter)
+            })
+            .collect()
+    }
+
+    /// The tags that can still be added: those of the entries the whole
+    /// query leaves (an entry must carry every picked tag).
+    fn tag_options(&self, query: &Query) -> Vec<String> {
+        let tags: BTreeSet<&str> = self
+            .left_by(query)
+            .into_iter()
+            .flat_map(|b| b.tags.iter())
+            .map(String::as_str)
+            .collect();
+        tags.into_iter().map(str::to_owned).collect()
+    }
+
+    /// The values of one field among the entries the other filters leave.
+    fn field_options(&self, others: &Query, field: impl Fn(&Bmc) -> &String) -> Vec<String> {
+        let values: BTreeSet<&str> = self
+            .left_by(others)
+            .into_iter()
+            .map(|b| field(b).trim())
+            .filter(|v| !v.is_empty())
+            .collect();
+        values.into_iter().map(str::to_owned).collect()
+    }
+
+    /// The firmware versions that have an entry below them, among the
+    /// entries the other filters leave; oldest first.
+    fn firmware_options(&self, query: &Query) -> Vec<String> {
+        let others = Query {
+            firmware_below: None,
+            ..query.clone()
+        };
+        let mut versions: Vec<&str> = self
+            .left_by(&others)
+            .into_iter()
+            .filter_map(|b| self.inv.info.get(&b.id)?.bmc_firmware.as_deref())
+            .collect();
+        versions.sort_by(|a, b| compare_versions(a, b).unwrap_or_else(|| a.cmp(b)));
+        versions.dedup();
+        versions
+            .iter()
+            .filter(|limit| {
+                versions
+                    .iter()
+                    .any(|v| firmware_below(Some(v), limit) == Some(true))
+            })
+            .map(|v| (*v).to_owned())
+            .collect()
+    }
+
+    /// One filter as a list to pick from. `picked` is what is set now (an
+    /// empty text is nothing). Answers a click: `Some(None)` for "all",
+    /// `Some(Some(value))` for a value. A list of `many` stays open.
+    #[allow(clippy::too_many_arguments)]
+    fn facet(
+        &self,
+        ui: &mut egui::Ui,
+        salt: &str,
+        label: &str,
+        width: f32,
+        picked: &[String],
+        all: &str,
+        many: bool,
+        options: impl FnOnce() -> Vec<String>,
+    ) -> Option<Option<String>> {
+        let picked: Vec<&str> = picked
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect();
+        let shown = if picked.is_empty() {
+            all.to_owned()
+        } else {
+            picked.join(", ")
+        };
+        let label = ui.label(RichText::new(label).small());
+        let mut clicked = None;
+        let mut combo = egui::ComboBox::from_id_salt(salt)
+            .selected_text(shown)
+            .width(width);
+        if many {
+            combo = combo.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        }
+        combo
+            .show_ui(ui, |ui| {
+                if ui
+                    .add(egui::Button::selectable(picked.is_empty(), all))
+                    .clicked()
+                {
+                    clicked = Some(None);
+                }
+                // What is picked is listed even when nothing carries it any
+                // more, so that it can be seen and taken out.
+                let mut options = options();
+                for p in &picked {
+                    if !options.iter().any(|o| o.eq_ignore_ascii_case(p)) {
+                        options.push((*p).to_owned());
+                    }
+                }
+                for option in options {
+                    let on = picked.iter().any(|p| p.eq_ignore_ascii_case(&option));
+                    if ui.add(egui::Button::selectable(on, &option)).clicked() {
+                        clicked = Some(Some(option));
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        clicked
+    }
+
     fn apply_filter(&mut self, filter: &SavedFilter) {
         self.search = filter.text.clone();
         let find = &mut self.inv.find;
-        find.tags = filter.tags.join(", ");
+        find.tags = filter.tags.clone();
         find.site = filter.site.clone().unwrap_or_default();
         find.rack = filter.rack.clone().unwrap_or_default();
         find.firmware = filter.firmware_below.clone().unwrap_or_default();
@@ -96,11 +218,84 @@ impl MainUi {
     /// The filter fields and the saved filters, above the list.
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
+            // Each list offers what the entries left over by the OTHER
+            // filters carry, so no choice leads to an empty list.
+            let query = self.inv.find.query(&self.search);
+            let tags = self.facet(
+                ui,
+                "tag-filter",
+                &tr("find.tags"),
+                100.0,
+                &self.inv.find.tags,
+                &tr("find.all"),
+                true,
+                || self.tag_options(&query),
+            );
+            let site = self.facet(
+                ui,
+                "site-filter",
+                &tr("find.site"),
+                80.0,
+                std::slice::from_ref(&self.inv.find.site),
+                &tr("find.all"),
+                false,
+                || {
+                    let others = Query {
+                        site: None,
+                        ..query.clone()
+                    };
+                    self.field_options(&others, |b| &b.site)
+                },
+            );
+            let rack = self.facet(
+                ui,
+                "rack-filter",
+                &tr("find.rack"),
+                80.0,
+                std::slice::from_ref(&self.inv.find.rack),
+                &tr("find.all"),
+                false,
+                || {
+                    let others = Query {
+                        rack: None,
+                        ..query.clone()
+                    };
+                    self.field_options(&others, |b| &b.rack)
+                },
+            );
+            let firmware = self.facet(
+                ui,
+                "firmware-filter",
+                &tr("find.firmware-below"),
+                70.0,
+                std::slice::from_ref(&self.inv.find.firmware),
+                &tr("find.any-version"),
+                false,
+                || self.firmware_options(&query),
+            );
             let find = &mut self.inv.find;
-            small_field(ui, &tr("find.tags"), &mut find.tags, 100.0);
-            small_field(ui, &tr("find.site"), &mut find.site, 80.0);
-            small_field(ui, &tr("find.rack"), &mut find.rack, 80.0);
-            small_field(ui, &tr("find.firmware-below"), &mut find.firmware, 70.0);
+            match tags {
+                None => {}
+                Some(None) => find.tags.clear(),
+                Some(Some(tag)) => match find.tags.iter().position(|t| *t == tag) {
+                    Some(at) => {
+                        find.tags.remove(at);
+                    }
+                    None => {
+                        find.tags.push(tag);
+                        find.tags.sort();
+                    }
+                },
+            }
+            for (picked, field) in [
+                (site, &mut find.site),
+                (rack, &mut find.rack),
+                (firmware, &mut find.firmware),
+            ] {
+                if let Some(value) = picked {
+                    *field = value.unwrap_or_default();
+                }
+            }
             if find.is_set() && ui.small_button(tr("find.clear")).clicked() {
                 find.clear();
             }

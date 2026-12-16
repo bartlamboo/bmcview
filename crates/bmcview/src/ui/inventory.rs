@@ -68,8 +68,8 @@ pub(super) struct Inventory {
     pub catalog_error: Option<String>,
     checked: Option<Instant>,
     pub merged: Merged,
-    by_id: HashMap<String, usize>,
-    index: Index,
+    pub by_id: HashMap<String, usize>,
+    pub index: Index,
     /// The config changed since `merged` was built.
     pub stale: bool,
     generation: u64,

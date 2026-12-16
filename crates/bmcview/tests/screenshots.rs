@@ -747,8 +747,13 @@ fn list_view_with_a_filter() {
     let mut h = w.ui(SIZE);
     press(&mut h, "List");
     see(&mut h, "DEMO-0003");
-    field(&mut h, Role::TextInput, "With tags", "prod");
-    field(&mut h, Role::TextInput, "BMC firmware below", "12.61.0");
+    for (combo, item) in [("With tags", "prod"), ("BMC firmware below", "12.61.08")] {
+        h.get_by_role_and_label(Role::ComboBox, combo).click();
+        pump(&mut h, 4);
+        press(&mut h, item);
+    }
+    // A click next to the list of tags closes it.
+    h.get_by_label("Saved BMCs").click();
     pump(&mut h, 6);
     assert!(shows(&h, "rack12-node04"));
     assert!(!shows(&h, "lab-edge01"), "the filter left everything in");

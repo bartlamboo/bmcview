@@ -569,17 +569,17 @@ fn tag_site_and_rack_filters_and_a_saved_filter_that_survives_a_restart() {
     let mut h = w.ui();
     assert_eq!(listed(&h), ids(&[&a, &b, &d, &c]));
 
-    field(&mut h, "With tags", "prod");
+    choose(&mut h, "With tags", "prod");
     assert_eq!(listed(&h), ids(&[&a, &b, &c]));
-    field(&mut h, "At site", "ams");
+    choose(&mut h, "At site", "ams");
     assert_eq!(listed(&h), ids(&[&a, &b]));
-    field(&mut h, "In rack", "r12");
+    choose(&mut h, "In rack", "r12");
     assert_eq!(listed(&h), ids(&[&a]));
     press(&mut h, "Clear filters");
     assert_eq!(listed(&h).len(), 4);
 
-    field(&mut h, "With tags", "prod");
-    field(&mut h, "At site", "ams");
+    choose(&mut h, "With tags", "prod");
+    choose(&mut h, "At site", "ams");
     assert!(w.saved().filters.is_empty());
     field(&mut h, "Filter name", "prod-ams");
     press(&mut h, "Save filter");
@@ -607,6 +607,60 @@ fn tag_site_and_rack_filters_and_a_saved_filter_that_survives_a_restart() {
     assert!(w.saved().filters.is_empty());
     assert!(!has(&h, Role::Button, "prod-ams"));
     let _ = (c, d);
+}
+
+/// The choices one filter list offers, read with the list open.
+fn offered(h: &mut Ui, combo: &str, of: &[&str]) -> Vec<String> {
+    h.get_by_role_and_label(Role::ComboBox, combo).click();
+    pump(h, 4);
+    let there = of
+        .iter()
+        .filter(|o| has(h, Role::Button, o))
+        .map(|o| (*o).to_owned())
+        .collect();
+    h.key_press(Key::Escape);
+    pump(h, 4);
+    there
+}
+
+#[test]
+fn a_filter_list_offers_only_what_the_other_filters_leave() {
+    let (w, _) = tagged_world();
+    let mut h = w.ui();
+    let tags = ["prod", "db"];
+    let sites = ["ams", "fra"];
+    let racks = ["r12", "r13"];
+    // Nothing picked: everything any entry carries.
+    assert_eq!(offered(&mut h, "With tags", &tags), tags);
+    assert_eq!(offered(&mut h, "At site", &sites), sites);
+    assert_eq!(offered(&mut h, "In rack", &racks), racks);
+
+    // At fra stands one entry: tagged prod, in no rack.
+    choose(&mut h, "At site", "fra");
+    assert_eq!(listed(&h).len(), 1);
+    assert_eq!(offered(&mut h, "With tags", &tags), ["prod"]);
+    assert!(offered(&mut h, "In rack", &racks).is_empty());
+    // Its own list still offers the other site, to change to.
+    assert_eq!(offered(&mut h, "At site", &sites), sites);
+
+    // The tag db is on one entry: at ams, in r12.
+    choose(&mut h, "At site", "All");
+    choose(&mut h, "With tags", "db");
+    h.key_press(Key::Escape);
+    pump(&mut h, 4);
+    assert_eq!(listed(&h).len(), 1);
+    assert_eq!(offered(&mut h, "At site", &sites), ["ams"]);
+    assert_eq!(offered(&mut h, "In rack", &racks), ["r12"]);
+    // Every tag that is listed can be added without emptying the list.
+    assert_eq!(offered(&mut h, "With tags", &tags), tags);
+
+    // A rack narrows the tags and the sites as well.
+    choose(&mut h, "With tags", "All");
+    h.key_press(Key::Escape);
+    pump(&mut h, 4);
+    choose(&mut h, "In rack", "r13");
+    assert_eq!(offered(&mut h, "With tags", &tags), ["prod"]);
+    assert_eq!(offered(&mut h, "At site", &sites), ["ams"]);
 }
 
 #[test]
@@ -674,7 +728,6 @@ fn firmware_below_has_three_answers_and_the_table_is_exported_cell_by_cell() {
             ..firmware("1.10.0")
         },
     );
-    // 1.9.2 is below 1.10.1 as a version, above it as text.
     w.remember(&older, &firmware("1.9.2"));
     w.remember(&new, &firmware("2.0.1"));
     w.remember(&odd, &firmware("1.2-beta"));
@@ -692,18 +745,22 @@ fn firmware_below_has_three_answers_and_the_table_is_exported_cell_by_cell() {
     h.get_by_label("02:00:00:00:00:01");
     assert_eq!(h.query_all_by_label("just now").count(), 4);
 
-    field(&mut h, "BMC firmware below", "1.10.1");
+    // The versions to pick from are the ones that have an entry below
+    // them. 1.9.2 is below 1.10.0 as a version, above it as text.
+    choose(&mut h, "BMC firmware below", "1.10.0");
+    assert_eq!(listed(&h), ids(&[&older]));
+    choose(&mut h, "BMC firmware below", "2.0.1");
     assert_eq!(listed(&h), ids(&[&old, &older]));
     // Not known is not "below" and not "fine": its own group.
     assert_eq!(h.state().listed_unknown(), ids(&[&never, &odd]));
-    h.get_by_label("Below 1.10.1: 2");
+    h.get_by_label("Below 2.0.1: 2");
     h.get_by_label("Version unknown: 2");
     assert!(!shows(&h, "c-new"));
     assert!(!shows(&h, "d-never-asked"));
     press(&mut h, "Version unknown: 2");
     h.get_by_label("d-never-asked");
     assert!(!shows(&h, "a-old"));
-    press(&mut h, "Below 1.10.1: 2");
+    press(&mut h, "Below 2.0.1: 2");
 
     // Export what is listed now.
     section(&mut h, "Import and export");

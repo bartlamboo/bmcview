@@ -14,6 +14,22 @@ use crate::i18n::{tr, tr_args};
 
 const CARD: egui::Vec2 = vec2(240.0, 206.0);
 const GAP: f32 = 12.0;
+/// The smallest size a card sets a title in; a title that does not fit at
+/// this size is cut short.
+const TITLE_FLOOR: f32 = 9.0;
+
+/// The size to set a card title in: `base` when it fits in `room`, else as
+/// much smaller as it takes, and never below [`TITLE_FLOOR`]. `natural` is
+/// the width of the title at `base`.
+fn title_size(natural: f32, room: f32, base: f32) -> f32 {
+    if natural <= room || natural <= 0.0 {
+        return base;
+    }
+    // Half-point steps, rounded down: text does not scale exactly with its
+    // size, and a title a hair too wide would still be cut.
+    let fitted = (base * room / natural * 2.0).floor() / 2.0;
+    fitted.clamp(TITLE_FLOOR.min(base), base)
+}
 
 /// The table: heading and width of each column after the menu button.
 const COLUMNS: [(&str, f32); 10] = [
@@ -339,10 +355,25 @@ impl MainUi {
                                         ui.with_layout(
                                             egui::Layout::left_to_right(egui::Align::Center),
                                             |ui| {
+                                                // A long title is set smaller, down
+                                                // to TITLE_FLOOR, before it is cut.
+                                                let title = self.title_text(bmc);
+                                                let base =
+                                                    egui::TextStyle::Body.resolve(ui.style()).size;
+                                                let natural = ui
+                                                    .painter()
+                                                    .layout_no_wrap(
+                                                        title.clone(),
+                                                        egui::FontId::proportional(base),
+                                                        ui.visuals().strong_text_color(),
+                                                    )
+                                                    .size()
+                                                    .x;
+                                                let size =
+                                                    title_size(natural, ui.available_width(), base);
                                                 ui.add(
                                                     egui::Label::new(
-                                                        RichText::new(self.title_text(bmc))
-                                                            .strong(),
+                                                        RichText::new(title).strong().size(size),
                                                     )
                                                     .truncate(),
                                                 );
@@ -476,5 +507,33 @@ impl MainUi {
         let mut text = row.response.rect;
         text.min.x = text_from;
         self.connect_on_double_click(ui, bmc, text, &[]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TITLE_FLOOR, title_size};
+
+    #[test]
+    fn a_title_that_fits_keeps_its_size() {
+        assert_eq!(title_size(80.0, 120.0, 12.5), 12.5);
+        assert_eq!(title_size(120.0, 120.0, 12.5), 12.5);
+        assert_eq!(title_size(0.0, 0.0, 12.5), 12.5);
+    }
+
+    #[test]
+    fn a_title_that_is_too_wide_is_set_smaller_and_fits() {
+        let size = title_size(150.0, 120.0, 12.5);
+        assert!((TITLE_FLOOR..12.5).contains(&size), "{size}");
+        // At the new size the title is no wider than the room.
+        assert!(150.0 * size / 12.5 <= 120.0, "{size}");
+    }
+
+    #[test]
+    fn a_title_is_never_set_below_the_floor() {
+        assert_eq!(title_size(1000.0, 120.0, 12.5), TITLE_FLOOR);
+        assert_eq!(title_size(1000.0, 0.0, 12.5), TITLE_FLOOR);
+        // A base below the floor is left as it is.
+        assert_eq!(title_size(1000.0, 120.0, 8.0), 8.0);
     }
 }

@@ -481,6 +481,8 @@ age.hours = "{count} h ago"
 age.days = "{count} d ago"
 
 find.tags = "With tags"
+find.all = "All"
+find.any-version = "Any"
 find.site = "At site"
 find.rack = "In rack"
 find.firmware-below = "BMC firmware below"
