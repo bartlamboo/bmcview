@@ -99,6 +99,7 @@ impl FakeDriver {
                 id: "fake",
                 name: "fake",
                 badge: "fake",
+                icon: None,
                 default_port: 443,
                 variants: &[],
                 capabilities: Capabilities::NONE,

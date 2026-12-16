@@ -974,6 +974,7 @@ fn watch_world_with(script: &[PowerState], trusted: bool) -> WatchWorld {
             id: "mon",
             name: "mon",
             badge: "mon",
+            icon: None,
             default_port: 443,
             variants: &[],
             capabilities: Capabilities::NONE,

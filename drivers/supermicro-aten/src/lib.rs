@@ -19,6 +19,10 @@ static DESCRIPTOR: Descriptor = Descriptor {
     id: "supermicro-aten",
     name: "Supermicro (ATEN)",
     badge: "Supermicro",
+    icon: Some(bmcview_driver_api::Icon {
+        tile: [0, 132, 80],
+        mark: bmcview_driver_api::Mark::Letters("SM"),
+    }),
     default_port: 443,
     variants: &["x10"],
     capabilities: Capabilities {

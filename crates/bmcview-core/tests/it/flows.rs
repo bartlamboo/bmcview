@@ -14,6 +14,7 @@ static DESCRIPTOR: Descriptor = Descriptor {
     id: "counting",
     name: "Counting",
     badge: "CNT",
+    icon: None,
     default_port: 443,
     variants: &[],
     capabilities: Capabilities {

@@ -204,6 +204,7 @@ impl World {
                 id: DRIVER,
                 name: "Fake",
                 badge: "FK",
+                icon: None,
                 default_port: bmc.port,
                 variants: &[],
                 capabilities: Capabilities {

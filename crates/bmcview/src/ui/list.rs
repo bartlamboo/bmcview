@@ -433,6 +433,20 @@ impl MainUi {
         } else {
             "?".to_owned()
         };
+        // A type with an icon is drawn as that; its name is in the hover
+        // text and is what a screen reader gets.
+        let icon = self
+            .deps
+            .registry
+            .get(&bmc.driver)
+            .and_then(|d| d.descriptor().icon);
+        if let Some(icon) = icon.map(super::type_icon::TypeIcon::from) {
+            let (rect, response) = ui.allocate_exact_size(icon.size(ui), Sense::hover());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+            icon.paint(ui, rect, self.inv.merged.is_shared(&bmc.id));
+            response.on_hover_text(name);
+            return;
+        }
         let font = egui::FontId::proportional(10.0);
         let text =
             ui.painter()

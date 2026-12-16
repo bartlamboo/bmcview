@@ -413,6 +413,7 @@ impl TestDriver {
                 id,
                 name: id,
                 badge: id,
+                icon: None,
                 default_port: 443,
                 variants: &["v1"],
                 capabilities,

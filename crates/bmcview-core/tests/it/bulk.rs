@@ -19,6 +19,7 @@ static ALL: Descriptor = Descriptor {
     id: "counting",
     name: "Counting",
     badge: "CNT",
+    icon: None,
     default_port: 443,
     variants: &[],
     capabilities: Capabilities {
@@ -35,6 +36,7 @@ static NOTHING: Descriptor = Descriptor {
     id: "bare",
     name: "Bare",
     badge: "BARE",
+    icon: None,
     default_port: 443,
     variants: &[],
     capabilities: Capabilities::NONE,

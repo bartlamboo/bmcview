@@ -18,6 +18,10 @@ static DESCRIPTOR: Descriptor = Descriptor {
     id: "ami-megarac",
     name: "AMI MegaRAC (ASUS, Gigabyte, ASRock Rack)",
     badge: "AMI MegaRAC",
+    icon: Some(bmcview_driver_api::Icon {
+        tile: [196, 38, 46],
+        mark: bmcview_driver_api::Mark::Letters("AMI"),
+    }),
     default_port: 443,
     variants: &[session::BRANDED, session::UNBRANDED],
     capabilities: Capabilities {

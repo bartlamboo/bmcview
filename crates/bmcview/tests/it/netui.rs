@@ -294,6 +294,7 @@ impl World {
                 id: "fake",
                 name: "Fake",
                 badge: "FK",
+                icon: None,
                 default_port: 443,
                 variants: &[],
                 capabilities: Capabilities {

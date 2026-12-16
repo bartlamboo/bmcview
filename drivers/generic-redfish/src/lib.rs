@@ -21,6 +21,10 @@ static DESCRIPTOR: Descriptor = Descriptor {
     id: "redfish",
     name: "Redfish (generic)",
     badge: "Redfish",
+    icon: Some(bmcview_driver_api::Icon {
+        tile: [0, 136, 150],
+        mark: bmcview_driver_api::Mark::Fish,
+    }),
     default_port: 443,
     variants: &[VARIANT],
     capabilities: Capabilities {

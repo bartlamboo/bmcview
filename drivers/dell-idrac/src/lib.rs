@@ -17,6 +17,10 @@ static DESCRIPTOR: Descriptor = Descriptor {
     id: "dell-idrac",
     name: "Dell iDRAC9 / iDRAC10",
     badge: "iDRAC9/10",
+    icon: Some(bmcview_driver_api::Icon {
+        tile: [0, 112, 200],
+        mark: bmcview_driver_api::Mark::Letters("iD"),
+    }),
     default_port: 443,
     variants: &["idrac9", "idrac10"],
     capabilities: Capabilities {

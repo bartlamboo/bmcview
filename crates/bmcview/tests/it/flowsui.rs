@@ -383,6 +383,7 @@ impl World {
                     id,
                     name,
                     badge: "FK",
+                    icon: None,
                     default_port: 443,
                     variants: &["v1"],
                     capabilities: everything(),

@@ -51,6 +51,7 @@ mod serial_ui;
 mod shot;
 mod side;
 mod tools;
+mod type_icon;
 mod urlmount;
 mod wall;
 mod watch_ui;

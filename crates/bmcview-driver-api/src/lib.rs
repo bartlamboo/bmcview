@@ -90,6 +90,24 @@ impl Capabilities {
     };
 }
 
+/// The mark on an [`Icon`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// One to three letters.
+    Letters(&'static str),
+    /// A drawn fish.
+    Fish,
+}
+
+/// A small icon for a type of BMC: a coloured tile with a mark, drawn by
+/// the application. Not a maker's logo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Icon {
+    /// The tile's colour, as red, green, blue.
+    pub tile: [u8; 3],
+    pub mark: Mark,
+}
+
 /// Static facts about a driver.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Descriptor {
@@ -99,6 +117,9 @@ pub struct Descriptor {
     pub name: &'static str,
     /// Short text for the badge on a card.
     pub badge: &'static str,
+    /// The icon shown on a card in place of the badge text, if the type
+    /// has one.
+    pub icon: Option<Icon>,
     /// HTTPS port used when the user gives none.
     pub default_port: u16,
     /// Firmware variants this driver distinguishes (DECISIONS D-009).

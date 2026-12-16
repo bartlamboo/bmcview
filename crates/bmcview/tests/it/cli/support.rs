@@ -102,6 +102,7 @@ impl Fake {
                 id,
                 name: if id == "fake" { "Fake" } else { "Fake Two" },
                 badge: "FK",
+                icon: None,
                 default_port: 443,
                 variants: &["v1", "v2"],
                 capabilities,

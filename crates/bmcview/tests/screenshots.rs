@@ -515,6 +515,7 @@ impl World {
                     id: d.id,
                     name: d.name,
                     badge: d.badge,
+                    icon: d.icon,
                     default_port: d.default_port,
                     variants: d.variants,
                     capabilities: d.capabilities,

@@ -40,6 +40,26 @@ mod tests {
         assert_eq!(ids.len(), 5);
     }
 
+    /// A card shows the icon in place of the type's name, so two types
+    /// with one icon could not be told apart.
+    #[test]
+    fn every_driver_has_an_icon_of_its_own() {
+        let r = super::registry();
+        let icons: Vec<_> = r
+            .iter()
+            .map(|d| {
+                let desc = d.descriptor();
+                desc.icon
+                    .unwrap_or_else(|| panic!("{} has no icon", desc.id))
+            })
+            .collect();
+        for (i, a) in icons.iter().enumerate() {
+            for b in &icons[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+    }
+
     /// The generic driver answers "mine" to every Redfish service, the other
     /// drivers' BMCs included; anywhere but last it would shadow them.
     #[test]
