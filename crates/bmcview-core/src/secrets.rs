@@ -1,7 +1,7 @@
 //! Passwords. They live in the operating system's credential store and
 //! nowhere else: not in the config, not in logs, not in fixtures.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::sync::Mutex;
 
@@ -44,6 +44,19 @@ pub enum SecretError {
     Unavailable(String),
     #[error("the system keychain refused the request: {0}")]
     Backend(String),
+    /// The program no longer uses the password, but an item an earlier
+    /// version stored could not be removed from the system's store.
+    #[error(
+        "an item that an earlier version of bmcview stored for it stays in the system \
+         keychain, which did not let this version remove it ({reason}). bmcview ignores that \
+         item from now on. It can be removed by hand: the item \"{service}\" with account \
+         \"{account}\" (on macOS in Keychain Access)"
+    )]
+    Leftover {
+        service: String,
+        account: String,
+        reason: String,
+    },
 }
 
 /// Password storage keyed by the BMC's config id.
@@ -101,6 +114,11 @@ fn map_err(e: keyring::Error) -> SecretError {
             Err(reason) => SecretError::Unavailable(reason.to_string()),
             Ok(()) => SecretError::Unavailable(e.to_string()),
         },
+        // On macOS the keychain is there and said no (a locked keychain, or
+        // an item that belongs to another program): not "not available".
+        #[cfg(target_os = "macos")]
+        keyring::Error::NoStorageAccess(_) => SecretError::Backend(e.to_string()),
+        #[cfg(not(target_os = "macos"))]
         keyring::Error::NoStorageAccess(_) => SecretError::Unavailable(e.to_string()),
         other => SecretError::Backend(other.to_string()),
     }
@@ -176,6 +194,11 @@ mod macos {
 /// anew. Items from before (one per entry) are moved in the first time they
 /// are asked for.
 ///
+/// The system may refuse to remove such an old item (macOS, when another
+/// build of the program stored it). The vault then writes down that the item
+/// is `retired` and never looks at it again; otherwise a password the user
+/// removed would come back from it.
+///
 /// The copy in memory is the truth while the program runs: two copies of
 /// the program writing at the same time overwrite each other's changes.
 pub struct Vault<S> {
@@ -185,15 +208,25 @@ pub struct Vault<S> {
 
 #[derive(Default)]
 struct VaultState {
-    entries: Option<HashMap<String, Secret>>,
+    contents: Option<Contents>,
     refused: Option<SecretError>,
     old_refused: HashMap<String, SecretError>,
+}
+
+/// What the one item holds.
+#[derive(Default)]
+struct Contents {
+    entries: HashMap<String, Secret>,
+    /// Ids whose old item of their own is still in the store and is ignored.
+    retired: BTreeSet<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct VaultDocument {
     v: u32,
     entries: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    retired: BTreeSet<String>,
 }
 
 impl<S: SecretStore> Vault<S> {
@@ -207,34 +240,37 @@ impl<S: SecretStore> Vault<S> {
         }
     }
 
-    fn read(&self) -> Result<HashMap<String, Secret>, SecretError> {
+    fn read(&self) -> Result<Contents, SecretError> {
         let Some(item) = self.inner.get(Self::ITEM)? else {
-            return Ok(HashMap::new());
+            return Ok(Contents::default());
         };
         let doc: VaultDocument = serde_json::from_str(item.expose())
             .map_err(|_| SecretError::Backend("the stored passwords are not readable".into()))?;
-        Ok(doc
-            .entries
-            .into_iter()
-            .map(|(id, p)| (id, Secret::new(p)))
-            .collect())
+        Ok(Contents {
+            entries: doc
+                .entries
+                .into_iter()
+                .map(|(id, p)| (id, Secret::new(p)))
+                .collect(),
+            retired: doc.retired,
+        })
     }
 
-    /// The entries, read from the store the first time. `again` asks anew
+    /// The contents, read from the store the first time. `again` asks anew
     /// after an earlier refusal.
     fn open<'a>(
         &self,
         state: &'a mut VaultState,
         again: bool,
-    ) -> Result<&'a mut HashMap<String, Secret>, SecretError> {
-        if state.entries.is_none() {
+    ) -> Result<&'a mut Contents, SecretError> {
+        if state.contents.is_none() {
             if let (Some(e), false) = (&state.refused, again) {
                 return Err(e.clone());
             }
             match self.read() {
-                Ok(entries) => {
+                Ok(contents) => {
                     state.refused = None;
-                    state.entries = Some(entries);
+                    state.contents = Some(contents);
                 }
                 Err(e) => {
                     state.refused = Some(e.clone());
@@ -242,16 +278,18 @@ impl<S: SecretStore> Vault<S> {
                 }
             }
         }
-        Ok(state.entries.as_mut().expect("just filled"))
+        Ok(state.contents.as_mut().expect("just filled"))
     }
 
-    fn write(&self, entries: &HashMap<String, Secret>) -> Result<(), SecretError> {
+    fn write(&self, contents: &Contents) -> Result<(), SecretError> {
         let doc = VaultDocument {
             v: 1,
-            entries: entries
+            entries: contents
+                .entries
                 .iter()
                 .map(|(id, p)| (id.clone(), p.expose().to_owned()))
                 .collect(),
+            retired: contents.retired.clone(),
         };
         let text = serde_json::to_string(&doc)
             .map_err(|_| SecretError::Backend("the passwords could not be written".into()))?;
@@ -262,8 +300,12 @@ impl<S: SecretStore> Vault<S> {
 impl<S: SecretStore> SecretStore for Vault<S> {
     fn get(&self, bmc_id: &str) -> Result<Option<Secret>, SecretError> {
         let mut state = self.state.lock().unwrap();
-        if let Some(found) = self.open(&mut state, false)?.get(bmc_id) {
+        let contents = self.open(&mut state, false)?;
+        if let Some(found) = contents.entries.get(bmc_id) {
             return Ok(Some(found.clone()));
+        }
+        if contents.retired.contains(bmc_id) {
+            return Ok(None);
         }
         // An item of its own, from before the vault: move it in.
         if let Some(e) = state.old_refused.get(bmc_id) {
@@ -280,57 +322,89 @@ impl<S: SecretStore> SecretStore for Vault<S> {
                 return Err(e);
             }
         };
-        let entries = state.entries.as_mut().expect("opened above");
-        entries.insert(bmc_id.to_owned(), secret.clone());
-        match self.write(entries) {
+        let contents = state.contents.as_mut().expect("opened above");
+        // It stays in memory whether or not the vault can be written now:
+        // the old item is read (and its question asked) once per run, and
+        // the next write of the vault takes it along.
+        contents.entries.insert(bmc_id.to_owned(), secret.clone());
+        if self.write(contents).is_ok() {
             // Only gone from its old place once it is safe in the new one.
-            Ok(()) => {
-                let _ = self.inner.delete(bmc_id);
-            }
-            Err(_) => {
-                entries.remove(bmc_id);
-            }
+            // An old item that cannot be removed does no harm while the
+            // vault has the entry; `delete` deals with it.
+            let _ = self.inner.delete(bmc_id);
         }
         Ok(Some(secret))
     }
 
     fn has(&self, bmc_id: &str) -> Result<bool, SecretError> {
         let mut state = self.state.lock().unwrap();
-        if self.open(&mut state, false)?.contains_key(bmc_id) {
+        let contents = self.open(&mut state, false)?;
+        if contents.entries.contains_key(bmc_id) {
             return Ok(true);
+        }
+        if contents.retired.contains(bmc_id) {
+            return Ok(false);
         }
         self.inner.has(bmc_id)
     }
 
     fn set(&self, bmc_id: &str, secret: &Secret) -> Result<(), SecretError> {
         let mut state = self.state.lock().unwrap();
-        let entries = self.open(&mut state, true)?;
-        let before = entries.insert(bmc_id.to_owned(), secret.clone());
-        if let Err(e) = self.write(entries) {
+        let contents = self.open(&mut state, true)?;
+        let before = contents.entries.insert(bmc_id.to_owned(), secret.clone());
+        if let Err(e) = self.write(contents) {
             match before {
-                Some(old) => entries.insert(bmc_id.to_owned(), old),
-                None => entries.remove(bmc_id),
+                Some(old) => contents.entries.insert(bmc_id.to_owned(), old),
+                None => contents.entries.remove(bmc_id),
             };
             return Err(e);
         }
         state.old_refused.remove(bmc_id);
-        // The vault answers first from now on; an old item would only be
-        // found again after the entry is deleted.
+        // The vault answers first from now on. An old item that cannot be
+        // removed is dealt with when the entry is deleted.
         let _ = self.inner.delete(bmc_id);
         Ok(())
     }
 
     fn delete(&self, bmc_id: &str) -> Result<(), SecretError> {
         let mut state = self.state.lock().unwrap();
-        let entries = self.open(&mut state, true)?;
-        if let Some(old) = entries.remove(bmc_id)
-            && let Err(e) = self.write(entries)
+        let contents = self.open(&mut state, true)?;
+        if let Some(old) = contents.entries.remove(bmc_id)
+            && let Err(e) = self.write(contents)
         {
-            entries.insert(bmc_id.to_owned(), old);
+            contents.entries.insert(bmc_id.to_owned(), old);
             return Err(e);
         }
+        let outcome = match self.inner.delete(bmc_id) {
+            Ok(()) => {
+                if contents.retired.remove(bmc_id) {
+                    // Nothing depends on this write: a retired id without
+                    // an item is only a name.
+                    let _ = self.write(contents);
+                }
+                Ok(())
+            }
+            // Refused, but not there (any more): nothing is left behind.
+            Err(_) if matches!(self.inner.has(bmc_id), Ok(false)) => Ok(()),
+            // Said before; the item is ignored.
+            Err(_) if contents.retired.contains(bmc_id) => Ok(()),
+            Err(reason) => {
+                contents.retired.insert(bmc_id.to_owned());
+                match self.write(contents) {
+                    Ok(()) => Err(SecretError::Leftover {
+                        service: KeyringStore::DEFAULT_SERVICE.to_owned(),
+                        account: bmc_id.to_owned(),
+                        reason: reason.to_string(),
+                    }),
+                    Err(e) => {
+                        contents.retired.remove(bmc_id);
+                        Err(e)
+                    }
+                }
+            }
+        };
         state.old_refused.remove(bmc_id);
-        self.inner.delete(bmc_id)
+        outcome
     }
 }
 
@@ -425,6 +499,11 @@ mod tests {
         items: MemoryStore,
         reads: Mutex<Vec<String>>,
         refuse: Mutex<bool>,
+        /// Items of another owner: readable, never removable (what macOS
+        /// does with an item that another build of the program stored).
+        foreign: Mutex<Vec<String>>,
+        /// Refuses every write.
+        read_only: Mutex<bool>,
     }
 
     impl Counting {
@@ -433,6 +512,13 @@ mod tests {
         }
         fn refuse(&self, on: bool) {
             *self.refuse.lock().unwrap() = on;
+        }
+        fn foreign(&self, id: &str, password: &str) {
+            self.items.set(id, &Secret::new(password)).unwrap();
+            self.foreign.lock().unwrap().push(id.to_owned());
+        }
+        fn read_only(&self, on: bool) {
+            *self.read_only.lock().unwrap() = on;
         }
     }
 
@@ -448,9 +534,17 @@ mod tests {
             Ok(self.items.entries.lock().unwrap().contains_key(id))
         }
         fn set(&self, id: &str, secret: &Secret) -> Result<(), SecretError> {
+            if *self.read_only.lock().unwrap() {
+                return Err(SecretError::Backend("no writing now".into()));
+            }
             self.items.set(id, secret)
         }
         fn delete(&self, id: &str) -> Result<(), SecretError> {
+            if self.foreign.lock().unwrap().iter().any(|f| f == id) {
+                return Err(SecretError::Backend(
+                    "Invalid attempt to change the owner of this item.".into(),
+                ));
+            }
             self.items.delete(id)
         }
     }
@@ -561,6 +655,113 @@ mod tests {
         vault.set("old", &Secret::new("new")).unwrap();
         assert_eq!(vault.get("old").unwrap().unwrap().expose(), "new");
         assert!(!(&under).has("old").unwrap());
+    }
+
+    /// Seen on a Mac: the old item belonged to an earlier build, could not
+    /// be removed, and the password the user removed was found again in it.
+    #[test]
+    fn a_removed_password_does_not_come_back_from_an_item_that_cannot_be_removed() {
+        let under = Counting::default();
+        under.foreign("old", "kept");
+        let vault = Vault::new(&under);
+        assert_eq!(vault.get("old").unwrap().unwrap().expose(), "kept");
+        assert!((&under).has("old").unwrap(), "the store kept its item");
+
+        // Removing says what is left behind, once, and by which name.
+        let said = vault.delete("old").unwrap_err();
+        assert!(
+            matches!(&said, SecretError::Leftover { account, .. } if account == "old"),
+            "{said:?}"
+        );
+        let text = said.to_string();
+        assert!(text.contains("change the owner"), "{text}");
+        assert!(!text.contains("not available"), "{text}");
+        assert!(!text.contains("kept"), "the password is not in the message");
+
+        under.reads.lock().unwrap().clear();
+        for vault in [&vault, &Vault::new(&under)] {
+            assert_eq!(vault.get("old").unwrap(), None);
+            assert!(!vault.has("old").unwrap());
+            vault.delete("old").unwrap();
+        }
+        assert_eq!(under.reads(), [ITEM], "the old item is not read again");
+
+        // A new password is the vault's own, and can be removed again.
+        vault.set("old", &Secret::new("new")).unwrap();
+        assert_eq!(
+            Vault::new(&under).get("old").unwrap().unwrap().expose(),
+            "new"
+        );
+        vault.delete("old").unwrap();
+        assert_eq!(Vault::new(&under).get("old").unwrap(), None);
+    }
+
+    /// The same for an old item that was never asked for before it is
+    /// removed.
+    #[test]
+    fn removing_an_item_from_before_that_cannot_be_removed_retires_it() {
+        let under = Counting::default();
+        under.foreign("old", "kept");
+        let vault = Vault::new(&under);
+        assert!(vault.has("old").unwrap());
+        assert!(matches!(
+            vault.delete("old"),
+            Err(SecretError::Leftover { .. })
+        ));
+        assert!(!vault.has("old").unwrap());
+        assert!(!Vault::new(&under).has("old").unwrap());
+        assert_eq!(under.reads(), [ITEM, ITEM], "its password was never read");
+    }
+
+    /// When that cannot be written down, the removal has plainly failed.
+    #[test]
+    fn an_item_that_can_neither_be_removed_nor_retired_is_still_there() {
+        let under = Counting::default();
+        under.foreign("old", "kept");
+        let vault = Vault::new(&under);
+        under.read_only(true);
+        assert!(matches!(vault.delete("old"), Err(SecretError::Backend(_))));
+        assert!(vault.has("old").unwrap());
+    }
+
+    /// An old item whose move cannot be written is read once per run, not
+    /// at every use, and is moved with the next write that works.
+    #[test]
+    fn an_item_from_before_is_read_once_when_the_vault_cannot_be_written() {
+        let under = Counting::default();
+        under.items.set("old", &Secret::new("kept")).unwrap();
+        under.read_only(true);
+        let vault = Vault::new(&under);
+        for _ in 0..5 {
+            assert_eq!(vault.get("old").unwrap().unwrap().expose(), "kept");
+        }
+        assert_eq!(under.reads(), [ITEM, "old"]);
+        assert!(
+            (&under).has("old").unwrap(),
+            "not removed: it is nowhere else"
+        );
+        under.read_only(false);
+        vault.set("other", &Secret::new("p")).unwrap();
+        (&under).delete("old").unwrap();
+        assert_eq!(
+            Vault::new(&under).get("old").unwrap().unwrap().expose(),
+            "kept"
+        );
+    }
+
+    /// A vault written by an earlier version has no list of retired ids.
+    #[test]
+    fn a_vault_from_an_earlier_version_is_read() {
+        let under = Counting::default();
+        under
+            .items
+            .set(ITEM, &Secret::new(r#"{"v":1,"entries":{"a":"one"}}"#))
+            .unwrap();
+        let vault = Vault::new(&under);
+        assert_eq!(vault.get("a").unwrap().unwrap().expose(), "one");
+        vault.set("b", &Secret::new("two")).unwrap();
+        let written = under.items.get(ITEM).unwrap().unwrap();
+        assert!(!written.expose().contains("retired"), "nothing to note");
     }
 
     #[test]

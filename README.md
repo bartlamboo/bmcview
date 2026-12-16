@@ -9,7 +9,7 @@ event log, sessions). Each BMC family is a driver behind one interface, so a
 mixed fleet is handled from one window. It is written in Rust with
 [egui](https://github.com/emilk/egui) and runs on Linux, macOS and Windows.
 
-Status: version 0.1.11. Ready-made programs for Linux, macOS and Windows are
+Status: version 0.1.12. Ready-made programs for Linux, macOS and Windows are
 on the [releases page](https://github.com/bartlamboo/bmcview/releases); see
 [Installing](#installing). Read
 [What is verified](#what-is-verified) before relying on it.

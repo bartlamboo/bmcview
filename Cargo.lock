@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "arboard",
  "bmcview-carlo",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-carlo"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-carlo",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-driver-api",
@@ -821,7 +821,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-ami-megarac"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-core",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-api"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "async-trait",
  "rustls",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-dell-idrac"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-driver-api",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-dell-idrac8"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-driver-api",
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-generic-redfish"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-core",
@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-driver-supermicro-aten"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-core",
@@ -912,7 +912,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-drivers"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "bmcview-driver-ami-megarac",
  "bmcview-driver-api",
@@ -924,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-kit"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -957,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "bmcview-ssh"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "axum",
  "bmcview-driver-api",

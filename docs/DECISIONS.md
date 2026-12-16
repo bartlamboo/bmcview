@@ -1123,6 +1123,15 @@ an earlier build stored.
   accept fails the run. A dry run without the secrets still signs ad hoc.
 - What this does not undo: items stored by the ad hoc builds stay theirs.
   The first signed version asks for them once more.
+- An old item the keychain will not let this version remove is written down
+  in the vault as retired and never looked at again. Before, the failure was
+  ignored when a password was moved, and a password the user removed came
+  back from the old item (with a new question). Removing says once what
+  stays behind and under which name, so it can be removed by hand.
+- An old item whose move into the vault cannot be written is kept in memory
+  for the run instead of being read (and asked for) at every use.
+- The refusal was reported as "the system keychain is not available"; on
+  macOS it is now reported as what it is, a refusal.
 - The separate `-macos-<arch>.tar.gz` with the bare program is gone. Two
   downloads per Mac were confusing, and the program in the bundle is the
   same one and runs from a terminal as well.
