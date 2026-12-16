@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # Hosted runners have about 14 GB free; debug info for every test binary
+  # of the workspace does not fit.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal -c clippy,rustfmt
+          rustup default stable
+      # One name for the cache, so that the release workflow's verify job can
+      # read what the Linux job here saved: a run for a tag can read caches
+      # of the main branch, never those of an earlier tag.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace
+      # Software Vulkan, so the window can be rendered without a GPU.
+      - name: Software renderer (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          echo "BMCVIEW_UI_SNAPSHOTS=1" >> "$GITHUB_ENV"
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --workspace --all-targets --locked
+      - name: Build
+        run: cargo build --workspace --locked
+      - name: Test
+        run: cargo test --workspace --locked -- --nocapture
+      # On Linux a missing screenshot fails the test step above. On macOS and
+      # Windows rendering depends on the runner's GPU and may be skipped; the
+      # test log says "SKIPPED screenshot" when it was.
+      - name: Window screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-screenshots-${{ matrix.os }}
+          path: target/ui-screenshots/*.png
+          if-no-files-found: ${{ runner.os == 'Linux' && 'error' || 'warn' }}

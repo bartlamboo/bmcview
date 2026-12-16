@@ -1,0 +1,41 @@
+name: macOS menu bar
+
+# Starts the real program on macOS and checks its menus in the menu bar of
+# the system: no other test opens a real window there.
+on:
+  push:
+    branches: ['check/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  menu:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build -p bmcview --locked
+      - name: Unit tests of the menu bar
+        run: cargo test -p bmcview --locked --bin bmcview
+      - name: Check the menu bar
+        run: scripts/macos-menu-check.sh target/debug/bmcview target/macos-menu
+      - name: Pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-menu
+          path: target/macos-menu/
+          if-no-files-found: error

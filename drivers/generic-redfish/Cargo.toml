@@ -1,0 +1,18 @@
+[package]
+name = "bmcview-driver-generic-redfish"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bmcview-driver-api.workspace = true
+bmcview-kit.workspace = true
+serde_json = "1.0.154"
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
+bmcview-core.workspace = true
+bmcview-kit = { workspace = true, features = ["testkit"] }
+tokio.workspace = true
+tempfile.workspace = true

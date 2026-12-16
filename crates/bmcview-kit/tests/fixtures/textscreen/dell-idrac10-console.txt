@@ -1,0 +1,47 @@
+2026-11-24T20:00:17 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T20:00:17 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T20:00:18 INFO     burn.client.discovery ■ Hardware discovery complete
+2026-11-24T21:00:46 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T21:00:46 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T21:00:47 INFO     burn.client.discovery ■ Hardware discovery complete
+Starting dnf makecache...
+Metadata cache refreshed recently.
+dnf-makecache.service: Deactivated successfully.
+Finished dnf makecache.
+2026-11-24T22:01:16 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T22:01:16 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T22:01:17 INFO     burn.client.discovery ■ Hardware discovery complete
+Starting dnf makecache...
+Metadata cache refreshed recently.
+dnf-makecache.service: Deactivated successfully.
+Finished dnf makecache.
+[733622.043421] usb 1-4.3.2: new high-speed USB device number 22 using xhci-pci-renesas
+[733622.140638] usb 1-4.3.2: New USB device found, idVendor=413c, idProduct=0006, bcdDevice= 0.00
+[733622.140829] usb 1-4.3.2: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[733622.140938] usb 1-4.3.2: Product: DRAC 5 Virtual Keyboard and Mouse
+[733622.141036] usb 1-4.3.2: Manufacturer: DELL
+[733622.141124] usb 1-4.3.2: SerialNumber: DELL413C-1
+[733622.170298] input: DELL DRAC 5 Virtual Keyboard and Mouse as /devices/pci0000:80/0000:80:03.4/0000:84:00.0/usb1/1-4/1-4.3/1-
+4.3.2/1-4.3.2:1.0/0003:413C:0006.0021/input/input34
+[733622.186687] hid-generic 0003:413C:0006.0021: input,hidraw0: USB HID v1.01 Mouse [DELL DRAC 5 Virtual Keyboard and Mouse] on
+usb-0000:84:00.0-4.3.2/input0
+[733622.205525] input: DELL DRAC 5 Virtual Keyboard and Mouse as /devices/pci0000:80/0000:80:03.4/0000:84:00.0/usb1/1-4/1-4.3/1-
+4.3.2/1-4.3.2:1.1/0003:413C:0006.0022/input/input35
+[733622.257521] hid-generic 0003:413C:0006.0022: input,hidraw1: USB HID v1.01 Keyboard [DELL DRAC 5 Virtual Keyboard and Mouse]
+on usb-0000:84:00.0-4.3.2/input1
+usb 1-4.3.2: new high-speed USB device number 22 using xhci-pci-renesas
+usb 1-4.3.2: New USB device found, idVendor=413c, idProduct=0006, bcdDevice= 0.00
+usb 1-4.3.2: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+usb 1-4.3.2: Product: DRAC 5 Virtual Keyboard and Mouse
+usb 1-4.3.2: Manufacturer: DELL
+usb 1-4.3.2: SerialNumber: DELL413C-1
+input: DELL DRAC 5 Virtual Keyboard and Mouse as /devices/pci0000:80/0000:80:03.4/0000:84:00.0/usb1/1-4/1-4.3/1-4.3.2/1-4.3.2:1.
+0/0003:413C:0006.0021/input/input34
+hid-generic 0003:413C:0006.0021: input,hidraw0: USB HID v1.01 Mouse [DELL DRAC 5 Virtual Keyboard and Mouse] on usb-0000:84:00.0
+-4.3.2/input0
+input: DELL DRAC 5 Virtual Keyboard and Mouse as /devices/pci0000:80/0000:80:03.4/0000:84:00.0/usb1/1-4/1-4.3/1-4.3.2/1-4.3.2:1.
+1/0003:413C:0006.0022/input/input35
+hid-generic 0003:413C:0006.0022: input,hidraw1: USB HID v1.01 Keyboard [DELL DRAC 5 Virtual Keyboard and Mouse] on usb-0000:84:0
+0.0-4.3.2/input1
+treating change event as add on /sys/devices/pci0000:80/0000:80:03.4/0000:84:00.0/usb1/1-4/1-4.3/1-4.3.2
+Watching system buttons on /dev/input/event3 (DELL DRAC 5 Virtual Keyboard and Mouse)

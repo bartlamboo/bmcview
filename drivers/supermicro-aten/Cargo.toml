@@ -1,0 +1,22 @@
+[package]
+name = "bmcview-driver-supermicro-aten"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bmcview-driver-api.workspace = true
+bmcview-kit.workspace = true
+futures-util = "0.3.34"
+thiserror = "2.0.21"
+tokio.workspace = true
+tracing = "0.1.44"
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
+bmcview-core.workspace = true
+bmcview-kit = { workspace = true, features = ["testkit"] }
+miniz_oxide = "0.8.9"
+png = "0.18.1"
+tempfile.workspace = true

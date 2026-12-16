@@ -1,0 +1,48 @@
+2026-11-24T18:48:40 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T18:48:41 INFO     burn.client.discovery ■ Hardware discovery complete
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+Starting dnf makecache...
+cuda-rhel9-x86_64                               113 kB/s | 3.5 kB     00:00
+NVIDIA DOCA                                     9.5 kB/s | 3.0 kB     00:00
+Extra Packages for Enterprise Linux 9 - x86_64  259 kB/s |  32 kB     00:00
+Extra Packages for Enterprise Linux 9 openh264   20 kB/s | 993  B     00:00
+Rocky Linux 9 - BaseOS                           15 kB/s | 4.3 kB     00:00
+Rocky Linux 9 - BaseOS                           15 MB/s | 4.4 MB     00:00
+Rocky Linux 9 - AppStream                        14 kB/s | 4.8 kB     00:00
+Rocky Linux 9 - AppStream                        20 MB/s |  12 MB     00:00
+Rocky Linux 9 - CRB                              32 kB/s | 4.8 kB     00:00
+Rocky Linux 9 - Extras                           18 kB/s | 3.1 kB     00:00
+ROCm 6.4                                         48 kB/s | 3.0 kB     00:00
+Metadata cache created.
+dnf-makecache.service: Deactivated successfully.
+Finished dnf makecache.
+dnf-makecache.service: Consumed 4.464s CPU time.
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+2026-11-24T19:49:10 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T19:49:10 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T19:49:11 INFO     burn.client.discovery ■ Hardware discovery complete
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+2026-11-24T20:49:40 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T20:49:40 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T20:49:41 INFO     burn.client.discovery ■ Hardware discovery complete
+Starting dnf makecache...
+Metadata cache refreshed recently.
+dnf-makecache.service: Deactivated successfully.
+Finished dnf makecache.
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+2026-11-24T21:50:08 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T21:50:08 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T21:50:09 INFO     burn.client.discovery ■ Hardware discovery complete
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+Starting dnf makecache...
+Metadata cache refreshed recently.
+dnf-makecache.service: Deactivated successfully.
+Finished dnf makecache.
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+2026-11-24T22:50:36 INFO     burn.client ■ Refreshing hardware inventory...
+2026-11-24T22:50:36 INFO     burn.client.discovery ■ Starting hardware discovery...
+2026-11-24T22:50:37 INFO     burn.client.discovery ■ Hardware discovery complete
+Device: /dev/bus/0 [megaraid_disk_53], SMART Failure: HARDWARE IMPENDING FAILURE DATA ERROR RATE TOO HIGH
+�

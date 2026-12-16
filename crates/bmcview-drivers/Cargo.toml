@@ -1,0 +1,23 @@
+[package]
+name = "bmcview-drivers"
+description = "The one list of BMC drivers compiled into this build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["dell-idrac", "dell-idrac8", "ami-megarac", "supermicro-aten", "generic-redfish"]
+dell-idrac = ["dep:bmcview-driver-dell-idrac"]
+dell-idrac8 = ["dep:bmcview-driver-dell-idrac8"]
+ami-megarac = ["dep:bmcview-driver-ami-megarac"]
+supermicro-aten = ["dep:bmcview-driver-supermicro-aten"]
+generic-redfish = ["dep:bmcview-driver-generic-redfish"]
+
+[dependencies]
+bmcview-driver-api.workspace = true
+bmcview-driver-dell-idrac = { workspace = true, optional = true }
+bmcview-driver-ami-megarac = { workspace = true, optional = true }
+bmcview-driver-supermicro-aten = { workspace = true, optional = true }
+bmcview-driver-dell-idrac8 = { workspace = true, optional = true }
+bmcview-driver-generic-redfish = { workspace = true, optional = true }

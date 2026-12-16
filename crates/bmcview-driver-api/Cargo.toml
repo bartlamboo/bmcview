@@ -1,0 +1,13 @@
+[package]
+name = "bmcview-driver-api"
+description = "The interface between bmcview and a BMC driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait = "0.1"
+rustls.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

@@ -1,0 +1,110 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/bmcview-driver-api",
+    "crates/bmcview-core",
+    "crates/bmcview-drivers",
+    "crates/bmcview",
+    "drivers/dell-idrac",
+    "drivers/ami-megarac",
+    "drivers/supermicro-aten",
+    "drivers/dell-idrac8",
+    "drivers/generic-redfish",
+    "crates/bmcview-kit",
+    "crates/bmcview-ssh",
+    "crates/bmcview-carlo",
+]
+
+[workspace.package]
+version = "0.1.10"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+bmcview-driver-api = { path = "crates/bmcview-driver-api" }
+bmcview-core = { path = "crates/bmcview-core" }
+bmcview-drivers = { path = "crates/bmcview-drivers" }
+bmcview-driver-dell-idrac = { path = "drivers/dell-idrac" }
+bmcview-driver-generic-redfish = { path = "drivers/generic-redfish" }
+bmcview-driver-ami-megarac = { path = "drivers/ami-megarac" }
+bmcview-driver-supermicro-aten = { path = "drivers/supermicro-aten" }
+bmcview-driver-dell-idrac8 = { path = "drivers/dell-idrac8" }
+bmcview-kit = { path = "crates/bmcview-kit" }
+
+directories = "6.0.0"
+hex = "0.4.3"
+keyring = "4.2.0"
+crypto-bigint = { version = "0.7.11", default-features = false, features = ["alloc"] }
+rsa = { version = "0.10", features = ["pkcs1v15", "hazmat"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.11.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+toml = "1.2.2"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+uuid = { version = "1.29.3", features = ["v4"] }
+eframe = "0.37.0"
+egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot"] }
+rcgen = "0.14.10"
+hyper = { version = "1.13.0", features = ["http1", "client", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
+tempfile = "3"
+
+# What a release is built with (.github/workflows/release.yml). Unwinding
+# stays on: a panic in one task must not take the whole window down.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# The picture decoders are the one place where the tests are bound by the
+# processor: unoptimised they took over half of the test run's processor
+# time. Checks for overflow and debug assertions stay on in this profile.
+[profile.dev.package.bmcview-driver-supermicro-aten]
+opt-level = 2
+
+[profile.dev.package.bmcview-driver-ami-megarac]
+opt-level = 2
+
+[profile.dev.package.bmcview-driver-dell-idrac8]
+opt-level = 2
+
+# What the tests unpack, hash and compare pictures with.
+[profile.dev.package.adler2]
+opt-level = 2
+
+[profile.dev.package.crc32fast]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.sha2]
+opt-level = 2
+
+[profile.dev.package.simd-adler32]
+opt-level = 2
+
+[profile.dev.package.zlib-rs]
+opt-level = 2
+
+[profile.dev.package.zune-core]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
+opt-level = 2

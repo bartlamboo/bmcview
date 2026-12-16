@@ -1,0 +1,46 @@
+[package]
+name = "bmcview-core"
+description = "bmcview without a GUI: config, credentials, certificate pinning"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bmcview-driver-api = { path = "../bmcview-driver-api" }
+bmcview-kit = { path = "../bmcview-kit" }
+bmcview-ssh = { path = "../bmcview-ssh" }
+directories.workspace = true
+hex.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+keyring.workspace = true
+rcgen.workspace = true
+crypto-bigint.workspace = true
+rsa.workspace = true
+rustls.workspace = true
+serde.workspace = true
+ruzstd = "0.8.2"
+serde_json = "1.0.154"
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Asking the keychain whether an entry exists without reading its password.
+security-framework = "3.7"
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+bmcview-kit = { path = "../bmcview-kit", features = ["testkit"] }
+bmcview-ssh = { path = "../bmcview-ssh", features = ["testserver"] }
+rsa.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }

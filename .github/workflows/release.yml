@@ -1,0 +1,330 @@
+name: Release
+
+# Builds the release archives, their checksums and a detached signature,
+# verifies what was built, and (for a tag) attaches everything to a DRAFT
+# release. Publishing the draft is a person's decision; see docs/RELEASE.md.
+#
+# A manual run (workflow_dispatch) is a dry run: it builds and verifies, and
+# its files are workflow artefacts only. It signs when the key is there.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built inside Rocky Linux 8 (C library 2.28): the binary then
+          # runs on Rocky/RHEL 8 and 9 and on every distribution with that
+          # C library or a newer one. The verify job starts it on both.
+          - name: linux-x86_64
+            os: ubuntu-latest
+            container: rockylinux:8
+            target: x86_64-unknown-linux-gnu
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+    container: ${{ matrix.container }}
+    steps:
+      # The container has no compiler, no git and no rustup.
+      - name: Build tools (container)
+        if: matrix.container
+        shell: bash
+        run: |
+          dnf -y install gcc git tar gzip binutils
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      - name: Rust stable
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      # A tag must name the version the binary reports.
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          crate=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$crate"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [[ "${GITHUB_REF_NAME#v}" != "$crate" ]]; then
+              echo "::error::tag $GITHUB_REF_NAME, but Cargo.toml says $crate"
+              exit 1
+            fi
+            version="$crate"
+          else
+            version="$crate-dev.${GITHUB_SHA::8}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: cargo build --release --locked -p bmcview --target ${{ matrix.target }}
+      # The artefact, not the build image's name: the newest C library
+      # symbol the binary asks for.
+      - name: C library floor (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          newest=$(objdump -T "target/${{ matrix.target }}/release/bmcview" \
+            | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "newest symbol: $newest"
+          test "$(printf '%s\n' GLIBC_2.28 "$newest" | sort -V | tail -1)" = GLIBC_2.28
+      - name: Archive (Linux, macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          name="bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp "target/${{ matrix.target }}/release/bmcview" "dist/$name/"
+          cp LICENSE* README* "dist/$name/" 2>/dev/null || true
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          rm -r "dist/$name"
+      # The application bundle. It does NOT claim the bmcview:// scheme:
+      # registering links is the user's choice (bmcview link-registration).
+      # It is signed ad hoc only (no Apple developer identity, not notarised).
+      - name: Application bundle (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          name="bmcview-$version-${{ matrix.name }}-app"
+          app="dist/bundle/bmcview.app"
+          mkdir -p "$app/Contents/MacOS"
+          cp "target/${{ matrix.target }}/release/bmcview" "$app/Contents/MacOS/bmcview"
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>bmcview</string>
+            <key>CFBundleDisplayName</key><string>bmcview</string>
+            <key>CFBundleIdentifier</key><string>io.github.bmcview</string>
+            <key>CFBundleExecutable</key><string>bmcview</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
+            <key>CFBundleVersion</key><string>${version%%-*}</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          ditto -c -k --keepParent "$app" "dist/$name.zip"
+          rm -r dist/bundle
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          name="bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp "target/${{ matrix.target }}/release/bmcview.exe" "dist/$name/"
+          cp LICENSE* README* "dist/$name/" 2>/dev/null || true
+          (cd dist && 7z a -tzip "$name.zip" "$name")
+          rm -r "dist/$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  sign:
+    name: checksums and signature
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          ls -l
+          test "$(ls | wc -l)" -eq 6
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      # One signature, over SHA256SUMS: it covers every archive. The secret
+      # key never touches the build jobs.
+      - name: Sign
+        working-directory: dist
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          if [ -z "$MINISIGN_SECRET_KEY" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::the secret MINISIGN_SECRET_KEY is not set; a release is not made unsigned"
+              exit 1
+            fi
+            echo "::warning::dry run without the signing key: no signature"
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+          key="$RUNNER_TEMP/minisign.key"
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$key" -m SHA256SUMS \
+            -t "bmcview $GITHUB_REF_NAME ($GITHUB_SHA)"
+          test -s SHA256SUMS.minisig
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/*
+          if-no-files-found: error
+
+  verify:
+    name: verify what was built
+    needs: sign
+    runs-on: ubuntu-latest
+    # The same build settings as the CI workflow: the cache below is the one
+    # its Linux job saved, and it only fits a build with the same settings.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum --check --strict SHA256SUMS
+      # Against the public key in the repository, as a user would.
+      - name: Signature
+        run: |
+          if [ ! -f dist/SHA256SUMS.minisig ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::no signature"
+              exit 1
+            fi
+            echo "::warning::dry run: nothing to verify"
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+          minisign -V -p release/minisign.pub -m dist/SHA256SUMS
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      # Read only: a cache saved by a run for a tag can be read by no later
+      # run.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace
+          save-if: false
+      - name: Software renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          echo "BMCVIEW_UI_SNAPSHOTS=1" >> "$GITHUB_ENV"
+      # Built while there still is a network; run without one below.
+      - name: Build the tests
+        run: cargo test -p bmcview --locked --no-run
+      - name: Unpack the Linux binary
+        run: |
+          mkdir unpacked
+          tar -C unpacked --strip-components=1 -xzf dist/bmcview-*-linux-x86_64.tar.gz
+          echo "BMCVIEW_TEST_BINARY=$PWD/unpacked/bmcview" >> "$GITHUB_ENV"
+      # The released binary on the two Rocky Linux releases it is built
+      # for: it starts, and its window opens on a virtual display.
+      - name: Rocky Linux 8 and 9
+        run: |
+          for release in 8 9; do
+            docker run --rm -v "$PWD/unpacked:/b:ro" \
+              -v "$PWD/release/el-check.sh:/el-check.sh:ro" \
+              "rockylinux:$release" bash /el-check.sh
+          done
+      # A network namespace with nothing in it but loopback (the tests talk
+      # to their own fakes on 127.0.0.1). The released binary must start,
+      # and the headless tests of the window must pass; the tests that start
+      # the program start the released one (BMCVIEW_TEST_BINARY).
+      - name: Without a network
+        run: |
+          for v in BMCVIEW_TEST_BINARY BMCVIEW_UI_SNAPSHOTS RUNNER_TEMP RUSTFLAGS \
+                   CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG \
+                   CARGO_TERM_COLOR CARGO_HOME RUSTUP_HOME; do
+            if [ -n "${!v-}" ]; then printf 'export %s=%q\n' "$v" "${!v}"; fi
+          done > "$RUNNER_TEMP/offline.env"
+          cat > "$RUNNER_TEMP/offline.sh" <<'SH'
+          #!/bin/bash
+          set -eu
+          # sudo does not carry the environment into the namespace.
+          . "$(dirname "$0")/offline.env"
+          "$BMCVIEW_TEST_BINARY" --version
+          "$BMCVIEW_TEST_BINARY" --config-dir "$RUNNER_TEMP/portable" list --json
+          cargo test -p bmcview --locked --offline --no-fail-fast -- --nocapture
+          SH
+          cat > "$RUNNER_TEMP/isolated.sh" <<'SH'
+          #!/bin/bash
+          # Runs as root inside the empty namespace; the tests run as the user.
+          set -eu
+          ip link set lo up
+          if ip route get 1.1.1.1 >/dev/null 2>&1; then
+            echo "there is a route out of the namespace"
+            exit 1
+          fi
+          exec sudo -E -u "$1" env "PATH=$2" "HOME=$3" bash "$4"
+          SH
+          sudo -E unshare --net -- bash "$RUNNER_TEMP/isolated.sh" \
+            "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP/offline.sh"
+      - name: Window screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-ui-screenshots
+          path: target/ui-screenshots/*.png
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --draft --verify-tag --title "bmcview $GITHUB_REF_NAME" --generate-notes

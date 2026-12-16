@@ -1,0 +1,52 @@
+[package]
+name = "bmcview"
+description = "Native remote console and ISO mounting for server BMCs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bmcview-core.workspace = true
+bmcview-driver-api.workspace = true
+bmcview-drivers.workspace = true
+# Only the vendor-neutral helpers: the ISO server and the keyboard tables.
+# The clipboard for pictures and for a password that is cleared again; the
+# same build of it the window toolkit already uses.
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+bmcview-kit = { path = "../bmcview-kit" }
+# The one kind of remote inventory source the program ships with.
+bmcview-carlo = { path = "../bmcview-carlo" }
+# The serial console window: the SSH transport and its terminal screen.
+bmcview-ssh = { path = "../bmcview-ssh" }
+eframe.workspace = true
+# The command line: `--json` output and the PNG of `screenshot`.
+png = "0.18.1"
+serde_json = "1.0.154"
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The menus in the menu bar at the top of the screen.
+muda = { version = "0.22.0", default-features = false }
+# Only to tell the window toolkit not to put a menu of its own there.
+winit = { version = "0.30.13", default-features = false }
+
+[dev-dependencies]
+# The scripted SSH server the serial console tests talk to.
+bmcview-ssh = { path = "../bmcview-ssh", features = ["testserver"] }
+# Fake proxies, authorities and TLS servers for the network tests.
+bmcview-kit = { path = "../bmcview-kit", features = ["testkit"] }
+# A fake inventory server for the remote source tests.
+bmcview-carlo = { path = "../bmcview-carlo", features = ["testkit"] }
+egui_kittest.workspace = true
+tempfile.workspace = true
+# The live window test can write a debug log (BMCVIEW_LIVE_LOG).
+tracing-subscriber.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+# A clock the watch tests move themselves.
+tokio = { workspace = true, features = ["test-util"] }
