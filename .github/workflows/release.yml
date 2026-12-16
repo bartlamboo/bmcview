@@ -232,6 +232,11 @@ jobs:
             echo "::error::the secret MACOS_NOTARY_KEY is not a private key: ${#MACOS_NOTARY_KEY} characters in $lines lines, BEGIN line: $marker (an AuthKey_<id>.p8 is about 257 characters in 6 lines, with a BEGIN line)"
             exit 1
           fi
+          # What kind of key it is; Apple's are EC keys on the curve P-256.
+          marker=no
+          [[ "$MACOS_NOTARY_KEY" == *"$begin"* ]] && marker=yes
+          echo "the secret: ${#MACOS_NOTARY_KEY} characters, BEGIN line: $marker; the key body: ${#body} characters"
+          openssl pkey -in "$key" -noout -text | grep -E 'Private-Key|ASN1 OID|NIST CURVE' || true
           notarise() {
             local out id
             out=$(xcrun notarytool submit "$1" --key "$key" \
