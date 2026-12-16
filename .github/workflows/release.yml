@@ -221,9 +221,31 @@ jobs:
               body="$decoded"
             fi
           fi
-          body="${body//$begin/}"
-          body="${body//$end/}"
-          body=$(printf '%s' "$body" | tr -d ' \n\t\r')
+          # A secret may hold the file more than once (seen: eight times).
+          # One key is used; copies that differ are a mistake, not a choice.
+          if [[ "$body" == *"$begin"* ]]; then
+            rest="$body"
+            first=
+            copies=0
+            while [[ "$rest" == *"$begin"* ]]; do
+              rest="${rest#*"$begin"}"
+              one=$(printf '%s' "${rest%%"$end"*}" | tr -d ' \n\t\r')
+              if [ "$copies" -eq 0 ]; then
+                first="$one"
+              elif [ "$one" != "$first" ]; then
+                echo "::error::the secret MACOS_NOTARY_KEY holds more than one key, and they differ; it must hold one AuthKey_<id>.p8"
+                exit 1
+              fi
+              copies=$((copies + 1))
+              rest="${rest#*"$end"}"
+            done
+            if [ "$copies" -gt 1 ]; then
+              echo "::warning::the secret MACOS_NOTARY_KEY holds the same key $copies times; one is used"
+            fi
+            body="$first"
+          else
+            body=$(printf '%s' "$body" | tr -d ' \n\t\r')
+          fi
           (umask 077 && { echo "$begin"; printf '%s\n' "$body" | fold -w 64; echo "$end"; } > "$key")
           if ! openssl pkey -in "$key" -noout 2>/dev/null; then
             lines=$(printf '%s\n' "$MACOS_NOTARY_KEY" | wc -l | tr -d ' ')
