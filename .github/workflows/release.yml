@@ -99,8 +99,55 @@ jobs:
             | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
           echo "newest symbol: $newest"
           test "$(printf '%s\n' GLIBC_2.28 "$newest" | sort -V | tail -1)" = GLIBC_2.28
-      - name: Archive (Linux, macOS)
-        if: runner.os != 'Windows'
+      # The Developer ID certificate, in a keychain that exists for this job
+      # only. With it every release is the same program to macOS, so what a
+      # user allowed one version (its stored passwords) holds for the next.
+      # A tag is not built without it; a dry run falls back to an ad hoc
+      # signature.
+      - name: Signing identity (macOS)
+        id: identity
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERT_P12" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::the secret MACOS_CERT_P12 is not set; a release is not made with an ad hoc signature"
+              exit 1
+            fi
+            echo "::warning::dry run without the Developer ID certificate: ad hoc signature, not notarised"
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          pass=$(openssl rand -hex 24)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          p12="$RUNNER_TEMP/certificate.p12"
+          (umask 077 && printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$p12")
+          trap 'rm -f "$p12"' EXIT
+          security import "$p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
+            -T /usr/bin/codesign > /dev/null
+          # The certificate between Apple's root and this one.
+          curl --proto '=https' --tlsv1.2 -fsS -o "$RUNNER_TEMP/intermediate.cer" \
+            https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/intermediate.cer" -k "$keychain" > /dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" \
+            "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::no valid Developer ID Application identity in the certificate"
+            exit 1
+          fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Archive (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           name="bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}"
@@ -109,15 +156,17 @@ jobs:
           cp LICENSE* README* "dist/$name/" 2>/dev/null || true
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           rm -r "dist/$name"
-      # The application bundle. It does NOT claim the bmcview:// scheme:
-      # registering links is the user's choice (bmcview link-registration).
-      # It is signed ad hoc only (no Apple developer identity, not notarised).
+      # The application bundle, the only form of the macOS build: the program
+      # for the command line is the one inside it
+      # (bmcview.app/Contents/MacOS/bmcview). It does NOT claim the
+      # bmcview:// scheme: registering links is the user's choice (bmcview
+      # link-registration). It is signed with the Developer ID and notarised
+      # by Apple (a dry run without the certificate: ad hoc, not notarised).
       - name: Application bundle (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           version="${{ steps.version.outputs.version }}"
-          name="bmcview-$version-${{ matrix.name }}-app"
           app="dist/bundle/bmcview.app"
           mkdir -p "$app/Contents/MacOS"
           cp "target/${{ matrix.target }}/release/bmcview" "$app/Contents/MacOS/bmcview"
@@ -139,8 +188,58 @@ jobs:
           </plist>
           PLIST
           plutil -lint "$app/Contents/Info.plist"
-          codesign --force --sign - "$app"
-          ditto -c -k --keepParent "$app" "dist/$name.zip"
+          identity="${{ steps.identity.outputs.identity }}"
+          if [ "$identity" = "-" ]; then
+            codesign --force --sign - "$app"
+          else
+            codesign --force --options runtime --timestamp --sign "$identity" "$app"
+            codesign --verify --strict --deep --verbose=2 "$app"
+          fi
+      # Apple checks the bundle and records that it did; the bundle carries
+      # that record with it (stapled), so a Mac without a network accepts it.
+      - name: Notarise (macOS)
+        if: runner.os == 'macOS' && steps.identity.outputs.identity != '-'
+        shell: bash
+        env:
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: |
+          app="dist/bundle/bmcview.app"
+          key="$RUNNER_TEMP/notary.p8"
+          (umask 077 && printf '%s\n' "$MACOS_NOTARY_KEY" > "$key")
+          trap 'rm -f "$key"' EXIT
+          notarise() {
+            local out id
+            out=$(xcrun notarytool submit "$1" --key "$key" \
+              --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER" \
+              --wait --timeout 30m --output-format json) || true
+            echo "$out"
+            if ! grep -Eq '"status" *: *"Accepted"' <<< "$out"; then
+              id=$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' <<< "$out" | head -1)
+              if [ -n "$id" ]; then
+                xcrun notarytool log "$id" --key "$key" \
+                  --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER" || true
+              fi
+              echo "::error::Apple did not accept $1"
+              exit 1
+            fi
+          }
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarise-app.zip"
+          notarise "$RUNNER_TEMP/notarise-app.zip"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          # What a user's Mac will decide, and whose signature it is.
+          spctl --assess --type execute --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -q "^TeamIdentifier=$MACOS_TEAM_ID\$"
+          codesign --display --requirements - "$app" 2>&1 | grep -q 'identifier "io.github.bmcview"'
+      - name: Pack the bundle (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          name="bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}-app"
+          ditto -c -k --keepParent dist/bundle/bmcview.app "dist/$name.zip"
           rm -r dist/bundle
       - name: Archive (Windows)
         if: runner.os == 'Windows'
@@ -172,7 +271,7 @@ jobs:
         working-directory: dist
         run: |
           ls -l
-          test "$(ls | wc -l)" -eq 6
+          test "$(ls | wc -l)" -eq 4
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
       # One signature, over SHA256SUMS: it covers every archive. The secret

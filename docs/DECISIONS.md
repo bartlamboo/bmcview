@@ -1021,7 +1021,7 @@ with "Deny" came back at the next read.
   change.
 - Not changed: the ad hoc signature. With a developer identity the question
   would not come back after an update at all; a question once per build was
-  accepted by the user.
+  accepted by the user. (Changed later: D-058.)
 
 
 ## D-056 The sign-in window is the user's default browser; one driver per family (2026-12-03)
@@ -1105,3 +1105,26 @@ that part of D-049 and D-051.
 - Timing side channels: the client side of this exchange holds no
   long-term secret (the padding oracle is a server-side problem); the
   premaster and master secrets are wiped after use.
+
+## D-058 macOS: signed with a Developer ID and notarised; the application only (2026-12-16)
+
+Reported from a Mac, after D-055: still a stream of keychain questions, and
+removing a password failed with "Invalid attempt to change the owner of this
+item". Both follow from the ad hoc signature: every build is another program
+to the keychain, which may then neither read without asking nor remove what
+an earlier build stored.
+
+- The release workflow signs the macOS bundle with a Developer ID
+  certificate (hardened runtime, timestamp), has Apple notarise it and
+  staples the answer. The keychain then knows every release as the same
+  program (identifier `io.github.bmcview` and the team), and Gatekeeper
+  opens it without the right-click detour.
+- A tag is not built without the certificate, and a bundle Apple does not
+  accept fails the run. A dry run without the secrets still signs ad hoc.
+- What this does not undo: items stored by the ad hoc builds stay theirs.
+  The first signed version asks for them once more.
+- The separate `-macos-<arch>.tar.gz` with the bare program is gone. Two
+  downloads per Mac were confusing, and the program in the bundle is the
+  same one and runs from a terminal as well.
+- Not checked here: no Mac is at hand. The workflow proves the signature and
+  the notarisation; that the questions are gone has to be seen on a Mac.

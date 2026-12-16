@@ -19,6 +19,20 @@ binaries by hand.
    - `MINISIGN_SECRET_KEY`: the full contents of `minisign.key` (both lines);
    - `MINISIGN_PASSWORD`: the password of that key.
 4. Keep `minisign.key` offline. It is never committed.
+5. For the macOS build, with an Apple Developer Program membership: request
+   a "Developer ID Application" certificate (G2 Sub-CA) and export it with
+   its private key as a `.p12`; create a team key for the App Store Connect
+   API (access "Developer"). Six more repository secrets:
+   - `MACOS_CERT_P12`: the `.p12`, base64;
+   - `MACOS_CERT_PASSWORD`: its password;
+   - `MACOS_TEAM_ID`: the team the certificate belongs to;
+   - `MACOS_NOTARY_KEY`: the contents of the API key (`AuthKey_<id>.p8`);
+   - `MACOS_NOTARY_KEY_ID`: the id of that key;
+   - `MACOS_NOTARY_ISSUER`: the issuer id shown with the team keys.
+
+   The certificate must stay the same from release to release: the macOS
+   keychain lets a new version read what an older one stored because both
+   carry this team's signature. Keep the `.p12` and the key offline too.
 
 ## Every release
 
@@ -30,23 +44,26 @@ binaries by hand.
 3. The workflow then
    - builds `bmcview` with the release profile for Linux x86_64, macOS arm64,
      macOS x86_64 and Windows x86_64;
-   - packs `bmcview-<version>-linux-x86_64.tar.gz`,
-     `-macos-arm64.tar.gz`, `-macos-x86_64.tar.gz`, an application bundle
+   - packs `bmcview-<version>-linux-x86_64.tar.gz`, an application bundle
      `-macos-<arch>-app.zip` for each macOS build and
      `-windows-x86_64.zip`;
-   - writes `SHA256SUMS` over these six files and signs it
+   - signs each macOS bundle with the Developer ID, has Apple notarise it
+     and staples the answer to it; a bundle Apple does not accept fails the
+     run;
+   - writes `SHA256SUMS` over these four files and signs it
      (`SHA256SUMS.minisig`);
    - verifies: the checksums, the signature against `release/minisign.pub`,
      and, in a network namespace that has only loopback, that the Linux
      binary from the archive starts and that the headless tests of the
      window pass (the tests that start the program start that binary);
-   - creates a DRAFT release for the tag with all eight files attached.
+   - creates a DRAFT release for the tag with all six files attached.
 4. Read the draft, check the window screenshots of the verify job
    (artefact `release-ui-screenshots`), edit the notes, publish.
 
 A manual run of the workflow (Actions → Release → Run workflow) is a dry
 run: it builds and verifies and leaves its files as workflow artefacts, with
-no release. Without the signing key it skips the signature; a tag never does.
+no release. Without the signing key it skips the signature, and without the
+Apple certificate it signs the macOS bundle ad hoc; a tag never does either.
 
 ## What a user checks
 
@@ -58,8 +75,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 ## Known limits of these builds
 
 - No installer and no package for a distribution.
-- macOS: the bundle is signed ad hoc, not with an Apple developer identity,
-  and is not notarised; Gatekeeper asks on first start. It has no icon.
+- macOS: an application bundle only, no separate archive of the bare
+  program (it is inside the bundle, `bmcview.app/Contents/MacOS/bmcview`).
+  It has no icon. Releases up to 0.1.11 were signed ad hoc and not
+  notarised.
 - The bundle does not claim `bmcview://` links. Registering them is the
   user's choice: `bmcview link-registration` prints what to add.
 - Windows: the program is built as a window application, so a console shows

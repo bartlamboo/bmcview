@@ -194,14 +194,16 @@ and start `bmcview`:
 
 | system | archive |
 |---|---|
-| macOS, Apple silicon | `bmcview-<version>-macos-arm64-app.zip` (the app), or `…-macos-arm64.tar.gz` (the bare program) |
-| macOS, Intel | `bmcview-<version>-macos-x86_64-app.zip`, or `…-macos-x86_64.tar.gz` |
+| macOS, Apple silicon | `bmcview-<version>-macos-arm64-app.zip` |
+| macOS, Intel | `bmcview-<version>-macos-x86_64-app.zip` |
 | Windows | `bmcview-<version>-windows-x86_64.zip` |
 | Linux (Rocky/RHEL 8 and 9, and anything with C library 2.28 or newer) | `bmcview-<version>-linux-x86_64.tar.gz` |
 
-The macOS build is not notarised: the first time, open it with right-click →
-Open (or allow it under System Settings → Privacy & Security). How to check
-a download against its signature is under [Releases](#releases).
+The macOS build is an application, signed with an Apple Developer ID and
+notarised by Apple (from version 0.1.12 on; older ones are not, and need
+right-click → Open the first time). For the command line, the program is
+inside it: `bmcview.app/Contents/MacOS/bmcview`. How to check a download
+against its signature is under [Releases](#releases).
 
 ## Building from source
 
@@ -413,7 +415,8 @@ the stand-in driver.
 ## Releases
 
 The procedure is in [`docs/RELEASE.md`](docs/RELEASE.md): a workflow builds
-Linux x86_64, macOS arm64/x86_64 and Windows x86_64 archives, writes
+a Linux x86_64 and a Windows x86_64 archive and a macOS application for
+arm64 and for x86_64, writes
 `SHA256SUMS` and signs it with
 [minisign](https://jedisct1.github.io/minisign/). The project's public key
 is [`release/minisign.pub`](release/minisign.pub). Verify a download with:
@@ -427,8 +430,7 @@ The Linux archive is built on Rocky Linux 8 and runs on Rocky/RHEL 8 and 9
 and on any distribution with C library 2.28 or newer; the release workflow
 starts the built binary, window included, on Rocky 8 and 9.
 
-Known limits of those builds (no installer, macOS bundle not notarised,
-Windows console output only when redirected) are listed in the same file.
+Known limits of those builds (no installer, Windows console output only when redirected) are listed in the same file.
 
 ## Licence
 
