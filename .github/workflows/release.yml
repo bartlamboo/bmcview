@@ -221,44 +221,57 @@ jobs:
               body="$decoded"
             fi
           fi
-          # A secret may hold the file more than once (seen: eight times).
-          # One key is used; copies that differ are a mistake, not a choice.
+          # A secret may hold more than one key file (seen: eight, from a
+          # wildcard). The one that belongs to the key id is the one Apple
+          # lets in; each is tried with a question that changes nothing.
+          keys=()
           if [[ "$body" == *"$begin"* ]]; then
             rest="$body"
-            first=
-            copies=0
             while [[ "$rest" == *"$begin"* ]]; do
               rest="${rest#*"$begin"}"
-              one=$(printf '%s' "${rest%%"$end"*}" | tr -d ' \n\t\r')
-              if [ "$copies" -eq 0 ]; then
-                first="$one"
-              elif [ "$one" != "$first" ]; then
-                echo "::error::the secret MACOS_NOTARY_KEY holds more than one key, and they differ; it must hold one AuthKey_<id>.p8"
-                exit 1
-              fi
-              copies=$((copies + 1))
+              keys+=("$(printf '%s' "${rest%%"$end"*}" | tr -d ' \n\t\r')")
               rest="${rest#*"$end"}"
             done
-            if [ "$copies" -gt 1 ]; then
-              echo "::warning::the secret MACOS_NOTARY_KEY holds the same key $copies times; one is used"
-            fi
-            body="$first"
           else
-            body=$(printf '%s' "$body" | tr -d ' \n\t\r')
+            keys+=("$(printf '%s' "$body" | tr -d ' \n\t\r')")
           fi
-          (umask 077 && { echo "$begin"; printf '%s\n' "$body" | fold -w 64; echo "$end"; } > "$key")
-          if ! openssl pkey -in "$key" -noout 2>/dev/null; then
-            lines=$(printf '%s\n' "$MACOS_NOTARY_KEY" | wc -l | tr -d ' ')
-            marker=no
-            [[ "$MACOS_NOTARY_KEY" == *"$begin"* ]] && marker=yes
-            echo "::error::the secret MACOS_NOTARY_KEY is not a private key: ${#MACOS_NOTARY_KEY} characters in $lines lines, BEGIN line: $marker (an AuthKey_<id>.p8 is about 257 characters in 6 lines, with a BEGIN line)"
-            exit 1
-          fi
-          # What kind of key it is; Apple's are EC keys on the curve P-256.
           marker=no
           [[ "$MACOS_NOTARY_KEY" == *"$begin"* ]] && marker=yes
-          echo "the secret: ${#MACOS_NOTARY_KEY} characters, BEGIN line: $marker; the key body: ${#body} characters"
-          openssl pkey -in "$key" -noout -text | grep -E 'Private-Key|ASN1 OID|NIST CURVE' || true
+          lines=$(printf '%s\n' "$MACOS_NOTARY_KEY" | wc -l | tr -d ' ')
+          echo "the secret: ${#MACOS_NOTARY_KEY} characters in $lines lines, BEGIN line: $marker, keys: ${#keys[@]}"
+          chosen=
+          readable=0
+          said=
+          n=0
+          for body in "${keys[@]}"; do
+            n=$((n + 1))
+            (umask 077 && { echo "$begin"; printf '%s\n' "$body" | fold -w 64; echo "$end"; } > "$key")
+            if ! openssl pkey -in "$key" -noout 2>/dev/null; then
+              echo "key $n of ${#keys[@]}: not a private key"
+              continue
+            fi
+            readable=$((readable + 1))
+            if said=$(xcrun notarytool history --key "$key" \
+                --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER" \
+                --output-format json 2>&1 >/dev/null); then
+              chosen=$n
+              echo "key $n of ${#keys[@]}: Apple lets it in with this key id"
+              break
+            fi
+            echo "key $n of ${#keys[@]}: Apple refuses it with this key id"
+          done
+          if [ -z "$chosen" ]; then
+            if [ "$readable" -eq 0 ]; then
+              echo "::error::the secret MACOS_NOTARY_KEY holds no private key (an AuthKey_<id>.p8 is about 257 characters in 6 lines, with a BEGIN line)"
+            else
+              echo "what Apple's tool said last: $said"
+              echo "::error::Apple lets none of the ${#keys[@]} keys in MACOS_NOTARY_KEY in with MACOS_NOTARY_KEY_ID and MACOS_NOTARY_ISSUER"
+            fi
+            exit 1
+          fi
+          if [ "${#keys[@]}" -gt 1 ]; then
+            echo "::warning::the secret MACOS_NOTARY_KEY holds ${#keys[@]} keys; number $chosen is the one for this key id. Set the secret again with that one file."
+          fi
           notarise() {
             local out id
             out=$(xcrun notarytool submit "$1" --key "$key" \
