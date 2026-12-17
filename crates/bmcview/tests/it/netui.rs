@@ -1645,6 +1645,11 @@ fn an_iso_for_a_bmc_behind_a_jump_host_is_published_at_the_jump_host() {
         record.forwarded_connections >= 1,
         "the way back was not tried"
     );
+    // The audit line is written when the mount is done, after the driver
+    // was given its URL.
+    until(&mut h, "the mount is in the audit log", |_| {
+        !w.audit(Action::Mount).is_empty()
+    });
     assert_eq!(w.audit(Action::Mount)[0].outcome, "ok");
     h.state_mut().shutdown();
 }
