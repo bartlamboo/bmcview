@@ -1195,3 +1195,25 @@ application onto Applications, instead of the zip.
   the version.
 - Not checked here: no Mac is at hand. How the window of the image looks in
   Finder has to be seen on a Mac.
+
+## D-061 The program has an icon of its own (2026-12-17)
+
+Until now the windows showed the icon of the window library, and the macOS
+bundle had none. The user chose a drawing out of six: a chip with a screen
+in it, which is what a management controller with a console is.
+
+- The drawing is `crates/bmcview/assets/icon.svg`. `icon.png` (256) and
+  `icon-1024.png` beside it are that file rendered by a browser; they are
+  made again by hand when the drawing changes.
+- Every window gets it (`app_icon`): the main window, the side windows and
+  the console windows.
+- macOS: the workflow makes `bmcview.icns` from the 1024 picture
+  (`release/macos-icns.sh`, with `sips` and `iconutil`), puts it in the
+  bundle and names it in `CFBundleIconFile`. The disk image carries the
+  same file as its volume icon; for that the image is made writable first,
+  marked, and then packed.
+- No icon in the Windows program file: that needs a resource compiler in
+  the build, and was not asked.
+- Not checked here: how Finder, the Dock and the Windows task bar draw it.
+  The workflow checks that the files and the mark are there, not the
+  picture on a screen.

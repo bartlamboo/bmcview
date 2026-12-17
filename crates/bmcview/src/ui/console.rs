@@ -1531,7 +1531,8 @@ impl MainUi {
                     .with_position([g.x, g.y]),
                 None => builder.with_inner_size([1120.0, 900.0]),
             }
-            .with_min_inner_size(SMALLEST_WINDOW);
+            .with_min_inner_size(SMALLEST_WINDOW)
+            .with_icon(super::app_icon());
             // A session that ended has something to say, and somebody who
             // asks for the console needs an answer in time: the window
             // comes back.

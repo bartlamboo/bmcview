@@ -35,6 +35,7 @@ pub(super) fn show(
     let id = viewport_id(name);
     let builder = egui::ViewportBuilder::default()
         .with_title(title)
+        .with_icon(super::app_icon())
         .with_inner_size(size);
     if front {
         ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);

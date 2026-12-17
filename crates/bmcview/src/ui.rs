@@ -18,6 +18,7 @@ use eframe::egui;
 
 use crate::i18n::{tr, tr_args};
 
+mod app_icon;
 mod aspect;
 mod audit_ui;
 mod bulk_ui;
@@ -58,6 +59,7 @@ mod wall;
 mod watch_ui;
 mod work;
 
+pub use app_icon::app_icon;
 pub use menu::{Mark, Menu, MenuItem, QUIT, SystemMenu};
 #[doc(hidden)]
 pub use net::Spawner;

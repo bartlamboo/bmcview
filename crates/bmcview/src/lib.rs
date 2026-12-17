@@ -6,6 +6,7 @@ pub mod deeplink;
 pub mod i18n;
 mod ui;
 
+pub use ui::app_icon;
 #[doc(hidden)]
 pub use ui::{Chosen, FilePicker, Spawner};
 pub use ui::{ConsoleFacts, Deps, MainUi, SignInWindow};

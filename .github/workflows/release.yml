@@ -168,8 +168,10 @@ jobs:
         run: |
           version="${{ steps.version.outputs.version }}"
           app="dist/bundle/bmcview.app"
-          mkdir -p "$app/Contents/MacOS"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp "target/${{ matrix.target }}/release/bmcview" "$app/Contents/MacOS/bmcview"
+          release/macos-icns.sh crates/bmcview/assets/icon-1024.png \
+            "$app/Contents/Resources/bmcview.icns"
           cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -179,6 +181,7 @@ jobs:
             <key>CFBundleDisplayName</key><string>bmcview</string>
             <key>CFBundleIdentifier</key><string>io.github.bmcview</string>
             <key>CFBundleExecutable</key><string>bmcview</string>
+            <key>CFBundleIconFile</key><string>bmcview</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
             <key>CFBundleVersion</key><string>${version%%-*}</string>
@@ -330,6 +333,11 @@ jobs:
           trap 'hdiutil detach "$mount" || hdiutil detach -force "$mount"' EXIT
           ls -la "$mount"
           test "$(readlink "$mount/Applications")" = /Applications
+          # The icon: of the application, and of the opened image itself.
+          test -s "$mount/bmcview.app/Contents/Resources/bmcview.icns"
+          test "$(plutil -extract CFBundleIconFile raw "$mount/bmcview.app/Contents/Info.plist")" = bmcview
+          cmp "$mount/.VolumeIcon.icns" "$mount/bmcview.app/Contents/Resources/bmcview.icns"
+          xattr -px com.apple.FinderInfo "$mount" | tr -d ' \n' | grep -qi '^00000000000000000400'
           codesign --verify --strict --deep --verbose=2 "$mount/bmcview.app"
           if [ "${{ steps.identity.outputs.identity }}" != "-" ]; then
             xcrun stapler validate "$mount/bmcview.app"

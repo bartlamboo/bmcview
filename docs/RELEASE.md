@@ -80,7 +80,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 - No installer and no package for a distribution.
 - macOS: a disk image with the application, no separate archive of the bare
   program (it is inside the bundle, `bmcview.app/Contents/MacOS/bmcview`).
-  It has no icon, and the window of the image no background picture.
+  The window of the image has no background picture.
   Releases up to 0.1.12 were a zip; up to 0.1.11 signed ad hoc and not
   notarised.
 - The bundle does not claim `bmcview://` links. Registering them is the

@@ -102,6 +102,7 @@ fn window(deps: Deps, start: Start, globals: &Globals) -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(tr("app.name"))
+            .with_icon(bmcview::app_icon())
             .with_inner_size([1100.0, 720.0])
             .with_min_inner_size([640.0, 420.0]),
         wgpu_options: wgpu_options(globals.software),
