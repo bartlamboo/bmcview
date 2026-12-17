@@ -239,6 +239,8 @@ jobs:
           [[ "$MACOS_NOTARY_KEY" == *"$begin"* ]] && marker=yes
           lines=$(printf '%s\n' "$MACOS_NOTARY_KEY" | wc -l | tr -d ' ')
           echo "the secret: ${#MACOS_NOTARY_KEY} characters in $lines lines, BEGIN line: $marker, keys: ${#keys[@]}"
+          # A key id is 10 characters, an issuer id 36, each on one line.
+          echo "the key id: ${#MACOS_NOTARY_KEY_ID} characters in $(printf '%s\n' "$MACOS_NOTARY_KEY_ID" | wc -l | tr -d ' ') lines; the issuer id: ${#MACOS_NOTARY_ISSUER} characters in $(printf '%s\n' "$MACOS_NOTARY_ISSUER" | wc -l | tr -d ' ') lines"
           chosen=
           readable=0
           said=
