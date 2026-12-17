@@ -41,6 +41,8 @@ bmcview-ssh = { path = "../bmcview-ssh", features = ["testserver"] }
 bmcview-kit = { path = "../bmcview-kit", features = ["testkit"] }
 # A fake inventory server for the remote source tests.
 bmcview-carlo = { path = "../bmcview-carlo", features = ["testkit"] }
+# A made-up release server for the update check tests.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 egui_kittest.workspace = true
 tempfile.workspace = true
 # The live window test can write a debug log (BMCVIEW_LIVE_LOG).

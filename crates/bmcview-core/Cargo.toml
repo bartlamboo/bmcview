@@ -20,6 +20,7 @@ rcgen.workspace = true
 crypto-bigint.workspace = true
 rsa.workspace = true
 rustls.workspace = true
+rustls-native-certs = "0.8.5"
 serde.workspace = true
 ruzstd = "0.8.2"
 serde_json = "1.0.154"

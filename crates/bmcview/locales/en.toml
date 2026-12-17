@@ -1217,3 +1217,9 @@ remote.no-password = "No password is stored for this server. Edit it and type on
 remote.not-signed-in = "Not signed in to {name}. Sign in again under Servers; the login of this BMC comes from there."
 remote.no-publish = "The BMCs of {name} are reached through that server and cannot fetch an image from this computer. Use \"Mount from URL\" with an address the BMC can reach itself."
 remote.session-ended = "{name} no longer accepts the sign-in. Sign in again under Servers."
+
+# The update check.
+settings.update-check = "Check for a new version"
+settings.update-check-about = "When the program starts and once a day after that, the page where bmcview is published (api.github.com) is asked for the newest version number. Nothing is downloaded or installed, and nothing about you or your BMCs is sent."
+update.available = "bmcview {new} is available. This is {current}."
+update.open = "Open the release page"

@@ -153,6 +153,21 @@ impl CaBundle {
         Self::from_anchors(usable).ok()
     }
 
+    /// The operating system's certificate authorities, or `None` when its
+    /// store holds nothing usable. Reads files (or asks the platform's
+    /// store): call it off the runtime.
+    pub fn system() -> Option<Arc<Self>> {
+        let found = rustls_native_certs::load_native_certs();
+        for e in &found.errors {
+            tracing::debug!(error = %e, "reading the system trust store");
+        }
+        let bundle = Self::from_system(found.certs.into_iter().map(|c| c.as_ref().to_vec()));
+        if bundle.is_none() {
+            tracing::warn!("no usable certificate authority in the system trust store");
+        }
+        bundle.map(Arc::new)
+    }
+
     fn from_anchors(mut anchors: Vec<CertificateDer<'static>>) -> Result<Self, String> {
         anchors.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
         anchors.dedup();

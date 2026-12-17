@@ -38,4 +38,5 @@ pub mod sessions;
 mod socks;
 pub mod timefmt;
 pub mod tofu;
+pub mod update;
 pub mod watch;

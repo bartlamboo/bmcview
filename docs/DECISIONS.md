@@ -340,7 +340,8 @@ test hardware. Addresses of the test BMCs are replaced by example addresses.
   - No keychain fallback file; `prompt` (memory only) and `command`
     credential sources instead.
   - No firmware flashing, no BMC/BIOS configuration, no monitoring, no
-    server, no telemetry or update check.
+    server, no telemetry or update check. (The update check: reversed by
+    D-059.)
 - Verification limit, unchanged: on the test BMCs only connect, read, media
   and console input are allowed. Power, boot override, identify LED, BMC
   reset and ending sessions are proven against fakes only and reported as not
@@ -1137,3 +1138,43 @@ an earlier build stored.
   same one and runs from a terminal as well.
 - Not checked here: no Mac is at hand. The workflow proves the signature and
   the notarisation; that the questions are gone has to be seen on a Mac.
+
+## D-059 An update check, on by default, that can be switched off (2026-12-17)
+
+Asked by the user: a check for a new version against the published releases,
+on by default, with a switch in the settings. Offered as well and not wanted:
+the program replacing itself. This reverses "no update check" of D-018 and of
+the README; "no telemetry" stands.
+
+- It is the one address in the program the user did not type:
+  `api.github.com`, one `GET` of `/repos/bartlamboo/bmcview/releases/latest`,
+  when the window starts and once a day while it is open (an hour after a
+  check that failed). Sent: the request, with the program version in the
+  `User-Agent` every request of bmcview carries. No identifier, no count, no
+  cookie; a test compares the headers the server received with that list.
+- Made where every connection is made (`bmcview_kit::http`), so the scan of
+  `no_phone_home.rs` needs no exception. Trust: the certificate authorities
+  of the operating system and an empty pin store, so no pin can stand in for
+  an authority. Direct: the proxies of the user are for their BMCs. No
+  redirect is followed, and an answer over a megabyte is refused.
+- Read from the answer: `tag_name`, and only when it is `v` plus three
+  numbers. A draft or pre-release is not what that address returns, and a
+  tag of another shape is never offered. The link to the release page is
+  built from the three numbers; no text of the answer is shown or opened.
+- Shown: one line above the list (new version, this version, a link, a
+  button to send it away for this run). No dialog, no badge, and nothing at
+  all when the check fails: a laptop without network is not a problem to
+  report.
+- Nothing is downloaded or installed. The release has to be fetched by the
+  person, who can then also check its signature (RELEASE.md).
+- Off: `update_check_off = true`, the checkbox "Check for a new version" on
+  the General page. Written as an absence when on, like the background
+  check. Off means the address is never contacted; a test counts zero
+  requests, also after a day.
+- The window asks nobody until the program tells it whom (`main.rs`), so no
+  test of the window can reach the real address.
+- `rustls-native-certs` moved from the inventory connector to the core
+  (`CaBundle::system`); both use the one loader.
+- Not checked here: the real address. Nothing is published yet (0.1.12 is a
+  draft), so today it answers 404, which the check treats as a failure and
+  keeps quiet about. The first published release is the first real answer.

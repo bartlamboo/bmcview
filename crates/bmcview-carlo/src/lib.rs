@@ -144,7 +144,7 @@ impl CarloConnector {
                     return known.clone();
                 }
                 // Reads files (or asks the platform's store): off the runtime.
-                let loaded = tokio::task::spawn_blocking(system_roots)
+                let loaded = tokio::task::spawn_blocking(CaBundle::system)
                     .await
                     .unwrap_or(None);
                 cell.get_or_init(|| loaded).clone()
@@ -169,18 +169,6 @@ impl CarloConnector {
         let anchors = self.anchors(cx).await;
         Ok(Place { at, anchors })
     }
-}
-
-fn system_roots() -> Option<Arc<CaBundle>> {
-    let found = rustls_native_certs::load_native_certs();
-    for e in &found.errors {
-        tracing::debug!(error = %e, "reading the system trust store");
-    }
-    let bundle = CaBundle::from_system(found.certs.into_iter().map(|c| c.as_ref().to_vec()));
-    if bundle.is_none() {
-        tracing::warn!("no usable certificate authority in the system trust store");
-    }
-    bundle.map(Arc::new)
 }
 
 struct Place {

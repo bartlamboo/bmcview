@@ -91,6 +91,8 @@ fn wgpu_options(software_only: bool) -> egui_wgpu::WgpuConfiguration {
 fn window(deps: Deps, start: Start, globals: &Globals) -> Result<(), String> {
     let mut ui = MainUi::new(deps);
     ui.add_remote_connector(std::sync::Arc::new(bmcview_carlo::CarloConnector::new()));
+    // Asks nobody while the setting is off.
+    ui.check_for_updates(bmcview_core::update::Source::published());
     if let Some(url) = &start.link {
         ui.deep_link(url);
     }

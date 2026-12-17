@@ -82,6 +82,10 @@ pub struct Settings {
     /// certificate that differs from the pinned one is asked about as ever.
     #[serde(skip_serializing_if = "is_false")]
     pub accept_first_certificate: bool,
+    /// Switches the update check off (see `update`). Off = the place where
+    /// releases are published is never contacted.
+    #[serde(skip_serializing_if = "is_false")]
+    pub update_check_off: bool,
 }
 
 impl Default for Settings {
@@ -96,6 +100,7 @@ impl Default for Settings {
             console_tabs: false,
             close_disconnects: false,
             accept_first_certificate: false,
+            update_check_off: false,
         }
     }
 }

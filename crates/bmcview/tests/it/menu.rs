@@ -209,6 +209,9 @@ fn the_settings_of_the_program_are_in_the_settings_window_and_saved_when_chosen(
         ("Open consoles in tabs", |s: &mut Settings| {
             s.console_tabs = true
         }),
+        ("Check for a new version", |s: &mut Settings| {
+            s.update_check_off = true
+        }),
     ] {
         w.h.get_by_role_and_label(Role::CheckBox, label).click();
         pump(&mut w.h, 4);

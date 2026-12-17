@@ -741,6 +741,7 @@ name = "bmcview"
 version = "0.1.12"
 dependencies = [
  "arboard",
+ "axum",
  "bmcview-carlo",
  "bmcview-core",
  "bmcview-driver-api",
@@ -776,7 +777,6 @@ dependencies = [
  "futures-util",
  "rcgen",
  "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "tempfile",
@@ -804,6 +804,7 @@ dependencies = [
  "rcgen",
  "rsa",
  "rustls",
+ "rustls-native-certs",
  "ruzstd",
  "security-framework",
  "serde",

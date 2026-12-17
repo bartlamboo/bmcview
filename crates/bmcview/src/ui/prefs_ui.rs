@@ -261,6 +261,11 @@ impl MainUi {
                 tr("settings.close-disconnects"),
             );
             ui.label(RichText::new(tr("settings.close-disconnects-hover")).weak());
+            ui.add_space(8.0);
+            let mut check = !settings.update_check_off;
+            ui.checkbox(&mut check, tr("settings.update-check"));
+            settings.update_check_off = !check;
+            ui.label(RichText::new(tr("settings.update-check-about")).weak());
         });
         if tabs_changed {
             self.cx.tab = None;

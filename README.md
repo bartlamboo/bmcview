@@ -329,11 +329,23 @@ bmcview may read it ("Always Allow" answers it for that version).
 - **One place opens connections.** Drivers do not open sockets themselves;
   they use a connector supplied by the application, so pinning, proxies and
   timeouts cannot be bypassed by a driver.
-- **No telemetry, no update check, no phone-home.** bmcview contacts the
-  BMCs (and proxies) you configure and nothing else. A test
+- **No telemetry, no phone-home; one update check you can switch off.**
+  bmcview contacts the BMCs, proxies and servers you configure, and one
+  address you did not type: when the program starts and once a day after
+  that, it asks `api.github.com` for the version number of the newest
+  release (one `GET` of `/repos/bartlamboo/bmcview/releases/latest`). GitHub
+  sees what any web server sees, your IP address, plus the program's
+  version in the `User-Agent`; no identifier, nothing about you or your
+  BMCs. The connection is direct (none of your proxies is used) and checked
+  against the certificate authorities of the operating system. A newer
+  version puts one line above the list with a link to the release page;
+  nothing is downloaded or installed. A failed check says nothing. Switch
+  it off under File → Settings… → General, "Check for a new version", or
+  with `update_check_off = true` under `[settings]` in `config.toml`; then
+  that address is never contacted. A test
   (`crates/bmcview-core/tests/it/no_phone_home.rs`) scans the source for
-  connections made outside that one place and the lockfile for telemetry,
-  crash-reporting and update crates.
+  connections made outside the one place that opens them and the lockfile
+  for telemetry, crash-reporting and self-update crates. (D-059.)
 - **Logins are rationed.** One login attempt per user action; a credential
   profile stops at its first refused login, for every BMC that uses it, so
   a wrong password cannot lock out a fleet.

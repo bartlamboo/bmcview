@@ -1,4 +1,4 @@
-//! F38a: bmcview contacts what the user points it at and nothing else.
+//! F38a: bmcview contacts what the user points it at, and one address more.
 //!
 //! Two checks over the source, not over behaviour:
 //!
@@ -8,7 +8,12 @@
 //!    name lookup or a client constructor anywhere else in shipped code fails
 //!    this test until it is listed below with a reason.
 //! 2. No crate in `Cargo.lock` is one whose job is to report home: telemetry,
-//!    crash reporting, update checks, or a second HTTP stack.
+//!    crash reporting, self-update, or a second HTTP stack.
+//!
+//! The one address the user did not type is that of the update check
+//! (`bmcview_core::update`, D-059), which can be switched off. It asks through
+//! `http.rs` like everything else; what it sends and that nothing is asked
+//! when it is off are tested in `update.rs` here and in the window tests.
 //!
 //! Scanned: `src/` of every workspace crate and driver. Not scanned: `tests/`
 //! directories and the test fixtures named in `FIXTURES`, which talk to fakes

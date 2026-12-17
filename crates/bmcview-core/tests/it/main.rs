@@ -28,4 +28,5 @@ mod repin;
 mod scan;
 mod search;
 mod tofu_handshake;
+mod update;
 mod watch;

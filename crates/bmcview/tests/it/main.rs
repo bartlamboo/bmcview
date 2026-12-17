@@ -12,6 +12,7 @@ mod inventory;
 mod menu;
 mod netui;
 mod ui;
+mod updateui;
 
 /// The one program log of this test program. Logging starts once per process,
 /// so every test that checks what was written reads this file; a test that

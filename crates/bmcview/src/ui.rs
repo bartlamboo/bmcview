@@ -52,6 +52,7 @@ mod shot;
 mod side;
 mod tools;
 mod type_icon;
+mod update_ui;
 mod urlmount;
 mod wall;
 mod watch_ui;
@@ -155,6 +156,8 @@ pub struct MainUi {
     fx: fx::Fx,
     /// Servers that list BMCs and hand out their logins.
     remote: remote::RemoteUi,
+    /// The check for a newer version.
+    update: update_ui::UpdateUi,
     /// The menu bar of the system, where the menus are shown there.
     system_menu: Option<Box<dyn SystemMenu>>,
     /// The title the main window was last given.
@@ -199,6 +202,7 @@ impl MainUi {
         let inv = inventory::Inventory::new(&deps.paths, &config, prompts);
         let cx = console::Extras::new(&deps.paths, clock.clone());
         let fleet_clock = clock.clone();
+        let update = update_ui::UpdateUi::new(clock.clone());
         let shared = Arc::new(Shared::new(
             deps.registry.clone(),
             deps.pins.clone(),
@@ -238,6 +242,7 @@ impl MainUi {
             fleet,
             fx,
             remote: remote::RemoteUi::default(),
+            update,
             system_menu: None,
             title: String::new(),
         }
@@ -482,6 +487,7 @@ impl MainUi {
         self.drain_detect();
         self.refresh_inventory(&ctx);
         self.fleet_tick(&ctx);
+        self.update_tick(&ctx);
         ctx.set_theme(match self.config.settings.theme {
             Theme::System => egui::ThemePreference::System,
             Theme::Dark => egui::ThemePreference::Dark,
@@ -516,6 +522,7 @@ impl MainUi {
                 });
                 ui.separator();
             }
+            self.update_line(ui);
             if let Some(id) = tab {
                 self.tab_view(ui, id);
             } else if self.cx.wall {
