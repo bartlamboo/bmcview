@@ -1178,3 +1178,20 @@ the README; "no telemetry" stands.
 - Not checked here: the real address. Nothing is published yet (0.1.12 is a
   draft), so today it answers 404, which the check treats as a failure and
   keeps quiet about. The first published release is the first real answer.
+
+## D-060 macOS: the download is a disk image (2026-12-17)
+
+Asked by the user: the image most macOS programs come as, to drag the
+application onto Applications, instead of the zip.
+
+- `bmcview-<version>-macos-<arch>.dmg` replaces `-app.zip`. In it: the
+  application and a link to `/Applications`. Made by `release/macos-dmg.sh`
+  with the tools of the system; no background picture, no icon layout.
+- The bundle is signed, notarised and stapled first, as before; then the
+  image is signed, notarised and stapled itself. Either one is accepted on
+  a Mac without a network.
+- The workflow opens the image it made: the link points where it should,
+  the bundle in it still verifies, and the program in it starts and reports
+  the version.
+- Not checked here: no Mac is at hand. How the window of the image looks in
+  Finder has to be seen on a Mac.

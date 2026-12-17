@@ -298,13 +298,48 @@ jobs:
           spctl --assess --type execute --verbose=2 "$app"
           codesign --display --verbose=2 "$app" 2>&1 | grep -q "^TeamIdentifier=$MACOS_TEAM_ID\$"
           codesign --display --requirements - "$app" 2>&1 | grep -q 'identifier "io.github.bmcview"'
-      - name: Pack the bundle (macOS)
+          # The disk image around the stapled bundle, signed and notarised
+          # itself: a Mac without a network accepts the download as well.
+          dmg="dist/bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}.dmg"
+          release/macos-dmg.sh "$app" "$dmg"
+          codesign --force --timestamp --sign "${{ steps.identity.outputs.identity }}" "$dmg"
+          notarise "$dmg"
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          codesign --display --verbose=2 "$dmg" 2>&1 | grep -q "^TeamIdentifier=$MACOS_TEAM_ID\$"
+      - name: Disk image, not signed (macOS dry run)
+        if: runner.os == 'macOS' && steps.identity.outputs.identity == '-'
+        shell: bash
+        run: |
+          release/macos-dmg.sh dist/bundle/bmcview.app \
+            "dist/bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}.dmg"
+      # The download as a user gets it: opened, it shows the application and
+      # the link to drag it onto, and the application in it is the signed one
+      # and starts.
+      - name: Check the disk image (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          name="bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}-app"
-          ditto -c -k --keepParent dist/bundle/bmcview.app "dist/$name.zip"
+          dmg="dist/bmcview-${{ steps.version.outputs.version }}-${{ matrix.name }}.dmg"
           rm -r dist/bundle
+          test "$(ls dist | wc -l)" -eq 1
+          mount="$RUNNER_TEMP/dmg"
+          mkdir "$mount"
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" || hdiutil detach -force "$mount"' EXIT
+          ls -la "$mount"
+          test "$(readlink "$mount/Applications")" = /Applications
+          codesign --verify --strict --deep --verbose=2 "$mount/bmcview.app"
+          if [ "${{ steps.identity.outputs.identity }}" != "-" ]; then
+            xcrun stapler validate "$mount/bmcview.app"
+            spctl --assess --type execute --verbose=2 "$mount/bmcview.app"
+          fi
+          # Both builds run on the Apple silicon runner (Intel through Rosetta).
+          reported=$("$mount/bmcview.app/Contents/MacOS/bmcview" --version)
+          echo "$reported"
+          version="${{ steps.version.outputs.version }}"
+          grep -qF "${version%%-*}" <<< "$reported"
       - name: Archive (Windows)
         if: runner.os == 'Windows'
         shell: bash

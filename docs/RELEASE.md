@@ -44,11 +44,14 @@ binaries by hand.
 3. The workflow then
    - builds `bmcview` with the release profile for Linux x86_64, macOS arm64,
      macOS x86_64 and Windows x86_64;
-   - packs `bmcview-<version>-linux-x86_64.tar.gz`, an application bundle
-     `-macos-<arch>-app.zip` for each macOS build and
+   - packs `bmcview-<version>-linux-x86_64.tar.gz`, a disk image
+     `-macos-<arch>.dmg` (the application and a link to Applications) for
+     each macOS build and
      `-windows-x86_64.zip`;
-   - signs each macOS bundle with the Developer ID, has Apple notarise it
-     and staples the answer to it; a bundle Apple does not accept fails the
+   - signs each macOS bundle and its disk image with the Developer ID, has
+     Apple notarise both
+     and staples the answers to them, then opens the image and starts the
+     program in it; what Apple does not accept fails the
      run;
    - writes `SHA256SUMS` over these four files and signs it
      (`SHA256SUMS.minisig`);
@@ -75,9 +78,10 @@ sha256sum --check --ignore-missing SHA256SUMS
 ## Known limits of these builds
 
 - No installer and no package for a distribution.
-- macOS: an application bundle only, no separate archive of the bare
+- macOS: a disk image with the application, no separate archive of the bare
   program (it is inside the bundle, `bmcview.app/Contents/MacOS/bmcview`).
-  It has no icon. Releases up to 0.1.11 were signed ad hoc and not
+  It has no icon, and the window of the image no background picture.
+  Releases up to 0.1.12 were a zip; up to 0.1.11 signed ad hoc and not
   notarised.
 - The bundle does not claim `bmcview://` links. Registering them is the
   user's choice: `bmcview link-registration` prints what to add.

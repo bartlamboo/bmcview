@@ -190,16 +190,18 @@ Limits that apply to every row:
 
 Nothing has to be compiled. Download the archive for your system from the
 [releases page](https://github.com/bartlamboo/bmcview/releases), unpack it
-and start `bmcview`:
+and start `bmcview` (on macOS: open the disk image and drag bmcview onto
+Applications):
 
-| system | archive |
+| system | download |
 |---|---|
-| macOS, Apple silicon | `bmcview-<version>-macos-arm64-app.zip` |
-| macOS, Intel | `bmcview-<version>-macos-x86_64-app.zip` |
+| macOS, Apple silicon | `bmcview-<version>-macos-arm64.dmg` |
+| macOS, Intel | `bmcview-<version>-macos-x86_64.dmg` |
 | Windows | `bmcview-<version>-windows-x86_64.zip` |
 | Linux (Rocky/RHEL 8 and 9, and anything with C library 2.28 or newer) | `bmcview-<version>-linux-x86_64.tar.gz` |
 
-The macOS build is an application, signed with an Apple Developer ID and
+The macOS build is an application in a disk image (after 0.1.12; up to
+that a zip), both signed with an Apple Developer ID and
 notarised by Apple (from version 0.1.12 on; older ones are not, and need
 right-click → Open the first time). For the command line, the program is
 inside it: `bmcview.app/Contents/MacOS/bmcview`. How to check a download
@@ -427,7 +429,7 @@ the stand-in driver.
 ## Releases
 
 The procedure is in [`docs/RELEASE.md`](docs/RELEASE.md): a workflow builds
-a Linux x86_64 and a Windows x86_64 archive and a macOS application for
+a Linux x86_64 and a Windows x86_64 archive and a macOS disk image for
 arm64 and for x86_64, writes
 `SHA256SUMS` and signs it with
 [minisign](https://jedisct1.github.io/minisign/). The project's public key
