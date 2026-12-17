@@ -738,6 +738,24 @@ fn connect_on_the_entry_stays_on_the_entry_after_the_certificate_question() {
     assert!(!facts.in_window, "the console moved to a window");
 }
 
+/// A console that came up says that the BMC answers. With the background
+/// check switched off nothing else can have turned the dot to reachable.
+#[test]
+fn a_console_that_came_up_makes_the_dot_reachable() {
+    let w = World::new();
+    without_background_check(&w);
+    let (_carlo, id, mut h) = one_trusted(&w);
+    settle(&mut h);
+    assert_eq!(h.state().fleet_status(&id).dot(), Dot::Unknown);
+    assert_eq!(w.calls(), vec![]);
+
+    press(&mut h, "Connect to node-a");
+    until(&mut h, "the dot follows the console", |h| {
+        h.state().fleet_status(&id).dot() == Dot::Reachable
+    });
+    assert!(h.state().console_facts(&id).is_some(), "no console");
+}
+
 /// A machine whose BMC is on a network this computer is not in: the list
 /// and the hand-out name an address nothing here can connect to
 /// (192.0.2.0/24 is reserved for documentation). Only the server knows the

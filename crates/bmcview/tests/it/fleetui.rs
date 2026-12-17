@@ -485,6 +485,9 @@ fn diagnose_tries_a_refused_login_exactly_once() {
     }
     assert!(shows(&h, "Login: not run"));
     assert!(shows(&h, "Needs a login, which was not asked for."));
+    // The diagnosis got through the handshake: the dot says so, although the
+    // background check that would have is switched off.
+    assert_eq!(h.state().fleet_status(&bmc.id).dot(), Dot::Reachable);
     w.settled(&host);
     assert!(
         with_credentials(&host).is_empty(),
@@ -583,7 +586,7 @@ fn diagnose_offers_repin_for_a_changed_certificate_and_sends_nothing() {
     let w = World::new();
     let host = w.host(&Identity::new());
     host.handle(healthy("on", "ok"));
-    w.entry("swapped", "127.0.0.23", host.port, "alpha");
+    let bmc = w.entry("swapped", "127.0.0.23", host.port, "alpha");
     w.trust("127.0.0.23", &Identity::new().fingerprint());
     w.edit_config(|c| c.settings.background_check_off = true);
     let mut h = w.ui();
@@ -595,6 +598,8 @@ fn diagnose_offers_repin_for_a_changed_certificate_and_sends_nothing() {
     until(&mut h, "the run is over", |h| {
         has(h, Role::Button, "Check with login")
     });
+    // It answered, but not as the BMC that was accepted: no green dot.
+    assert_eq!(h.state().fleet_status(&bmc.id).dot(), Dot::Unknown);
     assert!(has(&h, Role::Button, "Compare the changed certificate…"));
     assert!(!has(
         &h,

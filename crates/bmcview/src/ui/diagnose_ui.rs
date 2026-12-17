@@ -120,6 +120,7 @@ impl MainUi {
             registry: self.deps.registry.clone(),
         };
         let teller = self.fleet.teller();
+        let fleet = self.fleet.fleet();
         self.deps.runtime.spawn(async move {
             let prepared = async {
                 let target = fleet_ui::target_of(&shared, &config, &bmc).await?;
@@ -157,6 +158,11 @@ impl MainUi {
             });
             let report = diagnostics.run(request, Some(tx)).await;
             let _ = forward.await;
+            // It answered with its pinned certificate: the dot says so too,
+            // also when this window is closed by now.
+            if matches!(report.stage(Stage::Tls), StageState::Passed(_)) {
+                fleet.seen(&bmc.id);
+            }
             // A login was sent to the BMC: that is written down.
             let event = Event::of(Open::Connect, Some(&bmc)).param("purpose", "diagnose");
             let event = match report.stage(Stage::Login) {

@@ -34,7 +34,8 @@ use super::{MainUi, Section, diagnose_ui, scan_ui, watch_ui};
 use crate::i18n::{self, tr, tr_args};
 
 /// How often the background loop looks for entries that are due. What is
-/// due is decided by the fleet itself (once per five minutes per BMC).
+/// due is decided by the fleet itself (once per five minutes per BMC,
+/// sooner after a check that failed).
 const TICK: Duration = Duration::from_secs(2);
 /// Width and height of the dot.
 pub(super) const DOT: f32 = 14.0;
@@ -157,6 +158,16 @@ impl FleetUi {
 
     pub fn teller(&self) -> Teller {
         self.teller.clone()
+    }
+
+    /// The status of the fleet, for a task that finds a BMC answering.
+    pub fn fleet(&self) -> Arc<Fleet> {
+        self.fleet.clone()
+    }
+
+    /// A connection to this BMC worked just now: its dot says so.
+    pub fn seen(&self, bmc_id: &str) {
+        self.fleet.seen(bmc_id);
     }
 }
 
@@ -318,6 +329,13 @@ impl MainUi {
                 Told::Refreshed { results, infos } => self.fleet_refreshed(results, infos),
                 Told::Scan(told) => self.scan_told(told),
                 Told::Diagnose(told) => self.diagnose_told(told),
+            }
+        }
+        // A console that is up is a connection that works: its BMC is not
+        // shown as unreachable, and needs no check of its own meanwhile.
+        for (bmc_id, session) in &self.sessions {
+            if session.is_live() {
+                self.fleet.seen(bmc_id);
             }
         }
         self.watch_tick(ctx);

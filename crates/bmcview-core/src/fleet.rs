@@ -5,8 +5,16 @@
 //! * **Reachability** may run in the background. One check is a TCP connect
 //!   and a TLS handshake against the pinned certificate, nothing more: no
 //!   HTTP request, no login. At most [`MAX_IN_FLIGHT`] checks run at once,
-//!   one BMC is checked at most once per [`MIN_INTERVAL`], and the background
-//!   loop ([`Fleet::run`]) only works while the window is open.
+//!   a BMC that answered is checked at most once per [`MIN_INTERVAL`], and
+//!   the background loop ([`Fleet::run`]) only works while the window is
+//!   open. A check that failed is tried again after [`RETRY_INTERVAL`], and
+//!   after every further failure twice as late, up to [`MIN_INTERVAL`]: one
+//!   late answer does not leave a dot red for five minutes, and a BMC that
+//!   is gone is not dialled every half minute for ever.
+//! * A connection the program made for something else and that worked (a
+//!   console, a mount, a diagnosis, a refresh) says the same as a check that
+//!   passed: [`Fleet::seen`]. A check that fails while such a connection was
+//!   made does not overrule it.
 //! * **Power and health** need a login. They are read only when the user
 //!   asks ([`Fleet::refresh`]), through the bulk runner with its canary and
 //!   credential breaker. Nothing here logs in by itself, nothing is kept as
@@ -36,10 +44,27 @@ use crate::tofu::{self, PinStore, Verdict};
 
 /// Most reachability checks in flight at once.
 pub const MAX_IN_FLIGHT: usize = 8;
-/// One BMC is checked in the background at most once per this.
+/// A BMC that answered is checked in the background at most once per this.
 pub const MIN_INTERVAL: Duration = Duration::from_secs(300);
+/// A check that failed is tried again after this; see [`wait_after`].
+pub const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 /// How long one reachability check may take (connect and handshake each).
-pub const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+/// The same limit a console has for its connection: a BMC a console can
+/// reach is not called unreachable for being slow.
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+/// A check that passed but took longer than this is written to the log.
+const SLOW_CHECK: Duration = Duration::from_secs(5);
+
+/// How long after the start of a check the next one of the same BMC may
+/// start, given how many checks in a row have failed.
+pub fn wait_after(failures: u32) -> Duration {
+    match failures {
+        0 => MIN_INTERVAL,
+        n => RETRY_INTERVAL
+            .saturating_mul(1 << (n - 1).min(8))
+            .min(MIN_INTERVAL),
+    }
+}
 
 /// Makes the TCP connection to a BMC. The application implements it with the
 /// one dial function that knows about proxies; core never opens a socket
@@ -161,21 +186,56 @@ pub enum Reach {
     Reachable,
 }
 
-/// One reachability check: connect, handshake, hang up.
+/// One reachability check: connect, handshake, hang up. A check that fails
+/// says in the log at which step and after how long, and so does one that
+/// passes slowly.
 pub async fn reach(dialer: &dyn Dialer, pins: Arc<PinStore>, target: &Target) -> Reach {
+    let failed = |step: &str, took: Duration, e: &Error| {
+        tracing::info!(
+            host = %target.host,
+            port = target.port,
+            proxied = target.proxy.is_some(),
+            step,
+            ms = took.as_millis(),
+            kind = ?e.kind,
+            error = %e,
+            "status check failed"
+        );
+    };
+    let begun = Instant::now();
     let stream = match connect(dialer, target, CHECK_TIMEOUT).await {
         Ok(stream) => stream,
-        Err(e) => return Reach::Unreachable(e.kind),
+        Err(e) => {
+            failed("connect", begun.elapsed(), &e);
+            return Reach::Unreachable(e.kind);
+        }
     };
+    let connected = begun.elapsed();
     match handshake(stream, pins, target, CHECK_TIMEOUT).await {
-        Ok(Handshake { verdict, .. }) => match verdict {
-            Verdict::Trusted { .. } => Reach::Reachable,
-            Verdict::NewCertificate { fingerprint } => Reach::NotTrusted { fingerprint },
-            Verdict::CertificateChanged { pinned, presented } => {
-                Reach::CertificateChanged { pinned, presented }
+        Ok(Handshake { verdict, .. }) => {
+            let took = begun.elapsed();
+            if took >= SLOW_CHECK {
+                tracing::info!(
+                    host = %target.host,
+                    port = target.port,
+                    proxied = target.proxy.is_some(),
+                    connect_ms = connected.as_millis(),
+                    handshake_ms = (took - connected).as_millis(),
+                    "status check slow"
+                );
             }
-        },
-        Err(e) => Reach::Unreachable(e.kind),
+            match verdict {
+                Verdict::Trusted { .. } => Reach::Reachable,
+                Verdict::NewCertificate { fingerprint } => Reach::NotTrusted { fingerprint },
+                Verdict::CertificateChanged { pinned, presented } => {
+                    Reach::CertificateChanged { pinned, presented }
+                }
+            }
+        }
+        Err(e) => {
+            failed("handshake", begun.elapsed() - connected, &e);
+            Reach::Unreachable(e.kind)
+        }
     }
 }
 
@@ -308,8 +368,50 @@ pub struct Member {
 #[derive(Default)]
 struct State {
     status: HashMap<String, Status>,
-    /// When the last background check of a BMC was started.
+    /// When the last background check of a BMC was started, or when it was
+    /// last seen to answer otherwise.
     started: HashMap<String, Instant>,
+    /// How many background checks of a BMC failed in a row.
+    failures: HashMap<String, u32>,
+    /// How often a BMC was seen to answer outside a background check.
+    seen: HashMap<String, u64>,
+}
+
+impl State {
+    /// A connection to this BMC worked just now.
+    fn seen(&mut self, bmc_id: &str, now: Instant) {
+        self.failures.remove(bmc_id);
+        match self.started.get_mut(bmc_id) {
+            Some(at) => *at = now,
+            None => {
+                self.started.insert(bmc_id.to_owned(), now);
+            }
+        }
+        match self.seen.get_mut(bmc_id) {
+            Some(count) => *count += 1,
+            None => {
+                self.seen.insert(bmc_id.to_owned(), 1);
+            }
+        }
+        // No entry() here: this runs every frame for an open console and
+        // must not copy the id each time.
+        match self.status.get_mut(bmc_id) {
+            Some(status) => {
+                status.reach = Reach::Reachable;
+                status.checked_at = Some(now);
+            }
+            None => {
+                self.status.insert(
+                    bmc_id.to_owned(),
+                    Status {
+                        reach: Reach::Reachable,
+                        checked_at: Some(now),
+                        ..Status::default()
+                    },
+                );
+            }
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -388,15 +490,23 @@ impl Fleet {
     }
 
     /// Drops what is known about a BMC (it was deleted or its address
-    /// changed). Its next background check is still not earlier than
-    /// [`MIN_INTERVAL`] after the previous one.
+    /// changed). Its next background check is still not earlier than it
+    /// would have been.
     pub fn forget(&self, bmc_id: &str) {
         lock(&self.state).status.remove(bmc_id);
     }
 
+    /// A connection to this BMC worked just now, with its pinned
+    /// certificate: a console came up, an image was mounted, a diagnosis got
+    /// through the handshake. The dot says reachable, and the background
+    /// check leaves the BMC alone for [`MIN_INTERVAL`]. Costs no connection.
+    pub fn seen(&self, bmc_id: &str) {
+        lock(&self.state).seen(bmc_id, self.clock.now());
+    }
+
     /// Checks the reachability of every member that is due: never checked,
-    /// or last checked at least [`MIN_INTERVAL`] ago. Returns how many checks
-    /// were started. `changed` is called after each result.
+    /// or [`wait_after`] has passed since its last check started. Returns
+    /// how many checks were started. `changed` is called after each result.
     pub async fn poll_due(
         &self,
         members: Vec<Member>,
@@ -410,10 +520,11 @@ impl Fleet {
         {
             let state = lock(&self.state);
             for member in members {
+                let wait = wait_after(state.failures.get(&member.bmc_id).copied().unwrap_or(0));
                 let waited = state
                     .started
                     .get(&member.bmc_id)
-                    .is_none_or(|at| now.saturating_duration_since(*at) >= MIN_INTERVAL);
+                    .is_none_or(|at| now.saturating_duration_since(*at) >= wait);
                 if waited && !due.contains_key(&member.bmc_id) {
                     targets.push(JobTarget {
                         bmc_id: member.bmc_id.clone(),
@@ -454,14 +565,30 @@ impl Fleet {
                     };
                     // Marked before the check: a BMC that hangs is not asked
                     // again any sooner.
-                    lock(&state).started.insert(job.bmc_id.clone(), clock.now());
+                    let seen_before = {
+                        let mut state = lock(&state);
+                        state.started.insert(job.bmc_id.clone(), clock.now());
+                        state.seen.get(&job.bmc_id).copied().unwrap_or(0)
+                    };
                     count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     let reach = reach(dialer.as_ref(), pins, &member.target).await;
                     {
                         let mut state = lock(&state);
-                        let status = state.status.entry(job.bmc_id.clone()).or_default();
-                        status.reach = reach;
-                        status.checked_at = Some(clock.now());
+                        let failed = matches!(reach, Reach::Unreachable(_));
+                        let seen_now = state.seen.get(&job.bmc_id).copied().unwrap_or(0);
+                        // A check that failed while another connection got
+                        // through is not believed: the BMC answers.
+                        let overruled = failed && seen_now != seen_before;
+                        if !overruled {
+                            if failed {
+                                *state.failures.entry(job.bmc_id.clone()).or_default() += 1;
+                            } else {
+                                state.failures.remove(&job.bmc_id);
+                            }
+                            let status = state.status.entry(job.bmc_id.clone()).or_default();
+                            status.reach = reach;
+                            status.checked_at = Some(clock.now());
+                        }
                     }
                     if let Some(changed) = changed {
                         changed();
@@ -549,6 +676,9 @@ impl Fleet {
                     let result = reading.await;
                     let now = clock.now();
                     let mut state = lock(&state);
+                    if result.is_ok() {
+                        state.seen(&job.bmc_id, now);
+                    }
                     let status = state.status.entry(job.bmc_id.clone()).or_default();
                     match result {
                         Ok(reading) => {
@@ -556,8 +686,6 @@ impl Fleet {
                             status.health = reading.health;
                             status.refreshed_at = Some(now);
                             status.refresh_error = None;
-                            status.reach = Reach::Reachable;
-                            status.checked_at = Some(now);
                             lock(&collected).insert(job.bmc_id, reading.info);
                             Ok(Done::Done)
                         }

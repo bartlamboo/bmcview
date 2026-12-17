@@ -335,13 +335,21 @@ impl MainUi {
                 } => self.cert_checked(&bmc_id, &endpoint, result),
                 Msg::Detected { bmc_id, driver } => self.detected(&bmc_id, &driver),
                 Msg::Failed { bmc, op, failure } => self.failed(bmc, op, failure),
-                Msg::Console { bmc_id, console } => self.attach_console(&bmc_id, console, ctx),
+                // A console or a mount that worked also tells the dot that the
+                // BMC answers.
+                Msg::Console { bmc_id, console } => {
+                    self.fleet.seen(&bmc_id);
+                    self.attach_console(&bmc_id, console, ctx);
+                }
                 Msg::Mounted {
                     bmc_id,
                     media,
                     addr,
                     server,
-                } => self.mounted(&bmc_id, media, addr, server),
+                } => {
+                    self.fleet.seen(&bmc_id);
+                    self.mounted(&bmc_id, media, addr, server);
+                }
                 Msg::Ejected { bmc, result } => self.ejected(&bmc, result),
                 Msg::Manage { bmc_id, update } => {
                     // What a BMC reports about itself also feeds the list.

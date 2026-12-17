@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bmcview_core::fleet::{
-    self, Dot, Filter, Fleet, MAX_IN_FLIGHT, MIN_INTERVAL, Member, Reach, Row, SortBy, Status,
+    self, Dot, Filter, Fleet, MAX_IN_FLIGHT, MIN_INTERVAL, Member, RETRY_INTERVAL, Reach, Row,
+    SortBy, Status,
 };
 use bmcview_core::guard::{AuthGuard, ManualClock};
 use bmcview_core::jobs::{CREDENTIAL_STOPPED, CancelToken, JobTarget, Outcome};
@@ -70,7 +71,7 @@ impl Bench {
 }
 
 #[tokio::test]
-async fn background_check_is_a_handshake_and_at_most_one_per_five_minutes() {
+async fn background_check_is_a_handshake_rarely_and_a_failed_one_is_tried_again_sooner() {
     assert_eq!(MIN_INTERVAL, Duration::from_secs(300));
     let b = bench();
     let good = FakeHost::start(&Identity::new()).await;
@@ -143,46 +144,158 @@ async fn background_check_is_a_handshake_and_at_most_one_per_five_minutes() {
     assert_eq!(b.pins.get(&tofu::endpoint("192.0.2.3", 443)), None);
     assert_eq!(b.pins.get(&tofu::endpoint("192.0.2.2", 443)), Some(other));
 
-    // Due again only after five minutes, however often the loop looks.
+    // Nothing is due at once, however often the loop looks.
     for _ in 0..5 {
         assert_eq!(poll().await, 0);
     }
-    b.clock.advance(Duration::from_secs(299));
-    assert_eq!(poll().await, 0);
-    for address in [
-        "192.0.2.1",
-        "192.0.2.2",
-        "192.0.2.3",
-        "192.0.2.4",
-        "192.0.2.5",
-        "192.0.2.6",
-    ] {
-        assert_eq!(b.net.dials_to(address), 1, "{address}");
-    }
-    b.clock.advance(Duration::from_secs(1));
-    assert_eq!(poll().await, 6);
-    assert_eq!(poll().await, 0);
-    for address in [
-        "192.0.2.1",
-        "192.0.2.2",
-        "192.0.2.3",
-        "192.0.2.4",
-        "192.0.2.5",
-        "192.0.2.6",
-    ] {
-        assert_eq!(b.net.dials_to(address), 2, "{address}");
-    }
+    let answered = ["192.0.2.1", "192.0.2.2", "192.0.2.3"];
+    let silent = ["192.0.2.4", "192.0.2.5", "192.0.2.6"];
+    let dials = |addresses: [&str; 3]| addresses.map(|a| b.net.dials_to(a));
 
-    // The servers: two connections each, and not one HTTP request.
+    // The three that did not answer are tried again after 30 s, then after
+    // 60 s, 120 s and 240 s more; the three that answered (a certificate
+    // nobody trusted is an answer) only after five minutes.
+    assert_eq!(RETRY_INTERVAL, Duration::from_secs(30));
+    let mut at = 0;
+    for (due, checks) in [(30, 2), (90, 3), (210, 4)] {
+        b.clock.advance(Duration::from_secs(due - 1 - at));
+        assert_eq!(poll().await, 0, "one second before {due} s");
+        b.clock.advance(Duration::from_secs(1));
+        at = due;
+        assert_eq!(poll().await, 3, "at {due} s");
+        assert_eq!(poll().await, 0);
+        assert_eq!(dials(silent), [checks; 3]);
+        assert_eq!(dials(answered), [1; 3]);
+        assert!(matches!(b.reach("192.0.2.4"), Reach::Unreachable(_)));
+    }
+    b.clock.advance(Duration::from_secs(299 - at));
+    assert_eq!(poll().await, 0);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 3);
+    assert_eq!(dials(answered), [2; 3]);
+    assert_eq!(dials(silent), [4; 3]);
+    b.clock.advance(Duration::from_secs(149));
+    assert_eq!(poll().await, 0);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 3);
+    assert_eq!(dials(silent), [5; 3]);
+    // From here on a BMC that stays silent is tried every five minutes too.
+    b.clock.advance(Duration::from_secs(299));
+    assert_eq!(poll().await, 3, "the three that answered");
+    assert_eq!(dials(silent), [5; 3]);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 3);
+    assert_eq!(dials(silent), [6; 3]);
+    assert_eq!(dials(answered), [3; 3]);
+
+    // The servers: a connection per check, and not one HTTP request.
     for (i, host) in hosts.iter().enumerate() {
         let requests = host.settled().await;
         assert_eq!(requests.len(), 0, "host {i} got {requests:?}");
-        assert_eq!(host.accepts(), 2, "host {i}");
     }
+    assert_eq!(
+        hosts.map(FakeHost::accepts),
+        [3, 3, 3, 6],
+        "connections per host"
+    );
     // A handshake completes only with a certificate the pin store accepts.
-    assert_eq!(good.handshakes(), 2);
+    assert_eq!(good.handshakes(), 3);
     assert_eq!(no_tls.handshakes(), 0);
     assert_eq!(b.net.driver_dials().len(), 0);
+}
+
+#[test]
+fn a_failed_check_waits_twice_as_long_each_time_up_to_five_minutes() {
+    let seconds: Vec<u64> = (0..12).map(|n| fleet::wait_after(n).as_secs()).collect();
+    assert_eq!(
+        seconds,
+        [300, 30, 60, 120, 240, 300, 300, 300, 300, 300, 300, 300]
+    );
+    assert_eq!(fleet::wait_after(u32::MAX), MIN_INTERVAL);
+}
+
+/// A connection that worked for something else (a console, a mount, a
+/// diagnosis) turns the dot to reachable without a check, and the BMC is
+/// then left alone for five minutes like one that passed its check.
+#[tokio::test]
+async fn a_connection_that_worked_makes_the_dot_reachable_and_postpones_the_check() {
+    let b = bench();
+    b.net.map("192.0.2.1", fleetkit::closed_port().await);
+    let members = vec![b.member("192.0.2.1")];
+    let poll = || b.fleet.poll_due(members.clone(), CancelToken::new(), None);
+
+    // Never checked at all: the status is there all the same.
+    b.fleet.seen("id-192.0.2.9");
+    assert_eq!(b.reach("192.0.2.9"), Reach::Reachable);
+    assert!(b.fleet.status("id-192.0.2.9").checked_at.is_some());
+
+    assert_eq!(poll().await, 1);
+    assert_eq!(
+        b.reach("192.0.2.1"),
+        Reach::Unreachable(ErrorKind::Unreachable)
+    );
+    b.clock.advance(Duration::from_secs(20));
+    b.fleet.seen("id-192.0.2.1");
+    assert_eq!(b.reach("192.0.2.1"), Reach::Reachable);
+    assert_eq!(b.fleet.status("id-192.0.2.1").dot(), Dot::Reachable);
+
+    // Not after the 30 s of a failed check, but five minutes after it was seen.
+    b.clock.advance(Duration::from_secs(299));
+    assert_eq!(poll().await, 0);
+    assert_eq!(b.net.dials_to("192.0.2.1"), 1);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 1);
+    // The check is believed again, and its failure is the first of a new row.
+    assert_eq!(
+        b.reach("192.0.2.1"),
+        Reach::Unreachable(ErrorKind::Unreachable)
+    );
+    b.clock.advance(Duration::from_secs(29));
+    assert_eq!(poll().await, 0);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 1);
+}
+
+/// The dot must not turn red next to a console that just came up: a check
+/// that was under way and fails after the connection worked is dropped.
+#[tokio::test]
+async fn a_check_that_fails_while_a_connection_worked_is_not_believed() {
+    for seen_meanwhile in [true, false] {
+        let b = bench();
+        // Accepts, waits, and hangs up without TLS: a check that fails late.
+        let host = FakeHost::start_with(
+            &Identity::new(),
+            HostOptions {
+                hold: Duration::from_millis(400),
+                tls: false,
+                ..HostOptions::default()
+            },
+        )
+        .await;
+        b.net.map("192.0.2.1", host.port);
+        let members = vec![b.member("192.0.2.1")];
+        let fleet = b.fleet.clone();
+        let check =
+            tokio::spawn(async move { fleet.poll_due(members, CancelToken::new(), None).await });
+        eventually("the check is under way", || host.accepts() == 1).await;
+        if seen_meanwhile {
+            b.fleet.seen("id-192.0.2.1");
+        }
+        assert_eq!(check.await.unwrap(), 1);
+        assert_eq!(
+            b.reach("192.0.2.1") == Reach::Reachable,
+            seen_meanwhile,
+            "{:?}",
+            b.reach("192.0.2.1")
+        );
+        // And the check that was not believed does not count as a failure.
+        b.clock.advance(Duration::from_secs(30));
+        let again = b
+            .fleet
+            .poll_due(vec![b.member("192.0.2.1")], CancelToken::new(), None)
+            .await;
+        assert_eq!(again, usize::from(!seen_meanwhile));
+    }
 }
 
 #[tokio::test]
@@ -390,11 +503,23 @@ async fn refresh_logs_in_through_the_runner_and_a_wrong_password_is_tried_once()
         .iter()
         .map(|a| b.member(a))
         .collect();
-    assert_eq!(b.fleet.poll_due(members, CancelToken::new(), None).await, 4);
+    // The two the refresh reached are not checked on top of that: only the
+    // one that refused the login and the one that was never contacted.
+    let poll = || b.fleet.poll_due(members.clone(), CancelToken::new(), None);
+    let before = (on.accepts(), off.accepts());
+    assert_eq!(poll().await, 2);
+    assert_eq!(never_asked.settled().await.len(), 0);
+    assert_eq!(never_asked.handshakes(), 1);
+    b.clock.advance(Duration::from_secs(299));
+    assert_eq!(poll().await, 0);
+    assert_eq!((on.accepts(), off.accepts()), before);
+    b.clock.advance(Duration::from_secs(1));
+    assert_eq!(poll().await, 4);
+    assert_eq!((on.accepts(), off.accepts()), (before.0 + 1, before.1 + 1));
     assert_eq!(on.settled().await.len(), 2);
     assert_eq!(refuses.settled().await.len(), 1);
     assert_eq!(never_asked.settled().await.len(), 0);
-    assert_eq!(never_asked.handshakes(), 1);
+    assert_eq!(never_asked.handshakes(), 2);
     // Power and health from the refresh survive a reachability check.
     assert_eq!(
         b.fleet.status("id-192.0.2.2").health,

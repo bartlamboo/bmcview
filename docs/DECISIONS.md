@@ -1217,3 +1217,33 @@ in it, which is what a management controller with a console is.
 - Not checked here: how Finder, the Dock and the Windows task bar draw it.
   The workflow checks that the files and the mark are there, not the
   picture on a screen.
+
+## D-062 The dot follows every connection that worked (2026-12-17)
+
+Seen by the user: a red dot beside a console that had just connected, and
+"1 ok, 6 not" from a refresh that minutes later was all green. The dot knew
+only what its own check had found, kept a failure for five minutes, and
+gave each step 5 s where the console gives 10 s.
+
+- A connection that worked says the BMC answers (`Fleet::seen`): a console
+  that came up, a mounted image, a diagnosis that got through the TLS
+  handshake, a refresh that got its answer. The dot turns to reachable and
+  the next check is five minutes later, as after a check that passed. An
+  open console says so on every frame, so no check runs beside it; a
+  console that is reconnecting does not.
+- A check that was under way and fails after such a connection is dropped,
+  and does not count as a failure.
+- A connection that failed does NOT turn the dot red. Only the check does:
+  a refused login or a busy console slot says nothing about reachability.
+- A failed check is tried again after 30 s, then 60, 120, 240 s, and from
+  then on every five minutes (`wait_after`). Not every 30 s for ever: an
+  entry of a machine that is switched off or gone would be dialled ten
+  times as often for no gain, and through a proxy or a Carlo server each
+  attempt is a connection there too.
+- Each step of the check (connect, handshake) gets 10 s, like the console.
+- The program log names a failed check: host, port, through a proxy or
+  not, the step, the milliseconds and the error. A check that passed but
+  took 5 s or more in one step is logged as slow. Nothing else of a check
+  is logged; no credential is involved in one.
+- Not explained: why the refresh failed for six of seven on the user's
+  network. The log line is there to show it the next time.

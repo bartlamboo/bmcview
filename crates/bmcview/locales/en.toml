@@ -1040,7 +1040,7 @@ launch.failed = "The program could not be started: {error}"
 
 # Status dots, scan, diagnosis and "notify me when".
 settings.background-check = "Check reachability in the background"
-settings.background-check-hover = "While this window is open, each BMC gets a TLS handshake against its accepted certificate at most once per five minutes. No login is made."
+settings.background-check-hover = "While this window is open, each BMC gets a TLS handshake against its accepted certificate at most once per five minutes, and sooner again after a check that failed. No login is made."
 menu.diagnose = "Diagnose…"
 menu.refresh-status = "Refresh status"
 fleet.scan = "Scan a range…"

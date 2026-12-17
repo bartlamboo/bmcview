@@ -370,6 +370,12 @@ impl Session {
         self.console.is_none() && self.ended.is_none()
     }
 
+    /// The connection to the BMC stands: there is a console, it has not
+    /// ended and the driver is not busy getting it back.
+    pub(super) fn is_live(&self) -> bool {
+        self.console.is_some() && self.ended.is_none() && self.phase != Some(Phase::Reconnecting)
+    }
+
     pub fn facts(&self) -> ConsoleFacts {
         ConsoleFacts {
             uploads: self.uploads,
