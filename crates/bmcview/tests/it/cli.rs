@@ -423,6 +423,17 @@ fn mount_holds_the_image_until_eject_and_sends_what_the_window_sends() {
     let (url, body) = w.rec().fetched[0].clone();
     assert!(url.starts_with("http://127.0.0.1:"), "{url}");
     assert_eq!(body, bytes);
+    // The command marks the mount as held only after the BMC took it. A
+    // second mount before that mark is not refused: it holds the image too,
+    // and nothing here would ever end it.
+    wait_for("the mount is marked as held", || {
+        std::fs::read_dir(w.dir.path().join("cache").join("mounts"))
+            .map(|dir| {
+                dir.flatten()
+                    .any(|f| f.file_name().to_string_lossy().ends_with("-mounted"))
+            })
+            .unwrap_or(false)
+    });
     // Held: nothing ends by itself.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(w.count("eject"), 0);
